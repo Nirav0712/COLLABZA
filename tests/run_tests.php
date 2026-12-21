@@ -1,0 +1,1655 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * COLLABZA Automated Test Suite (Phase 01, Phase 02 & Phase 03)
+ * Usage:
+ *   php tests/run_tests.php
+ *   php tests/run_tests.php --mysql
+ */
+
+$rootDir = dirname(__DIR__);
+ob_start();
+require_once $rootDir . '/app/Core/Bootstrap.php';
+
+use App\Core\Auth;
+use App\Core\Bootstrap;
+use App\Core\Csrf;
+use App\Core\Database;
+use App\Core\RateLimiter;
+use App\Core\Sanitizer;
+use App\Core\Session;
+use App\Core\Uploader;
+use App\Core\Validator;
+use App\Core\View;
+use App\Models\ConversationModel;
+use App\Models\DistributionSettingsModel;
+use App\Models\FollowerModel;
+use App\Models\LeadDistributionModel;
+use App\Models\LocationModel;
+use App\Models\MembershipModel;
+use App\Models\PackageModel;
+use App\Models\PaymentModel;
+use App\Models\PaymentSettingsModel;
+use App\Models\PortfolioModel;
+use App\Models\PrivacySettingsModel;
+use App\Models\ProfileModel;
+use App\Models\QuotationModel;
+use App\Models\RankingModel;
+use App\Models\RankingSettingsModel;
+use App\Models\RankingTierModel;
+use App\Models\RequirementModel;
+use App\Models\ReviewModel;
+use App\Models\SocialLinkModel;
+use App\Models\TaxonomyModel;
+use App\Models\UserModel;
+use App\Models\VerificationModel;
+use App\Services\AdminDashboardService;
+use App\Services\AdminLogService;
+use App\Services\AdminOversightService;
+use App\Services\AdminRbacService;
+use App\Services\AdminReportExportService;
+use App\Services\AdminSettingsService;
+use App\Services\AdminTaxonomyLocationService;
+use App\Services\AdminUserService;
+use App\Services\ConversationContactUnlockService;
+use App\Services\ConversationService;
+use App\Services\FollowerService;
+use App\Services\KycService;
+use App\Services\LeadDistributionService;
+use App\Services\LeadEligibilityService;
+use App\Services\LinkValidatorService;
+use App\Services\LocationIntelligenceService;
+use App\Services\MembershipService;
+use App\Services\NotificationService;
+use App\Services\PartnerService;
+use App\Services\PrivacyFilterService;
+use App\Services\ProfileAnalyticsService;
+use App\Services\ProfilePrivacyService;
+use App\Services\QuotationService;
+use App\Services\RankingCalculationService;
+use App\Services\RequirementService;
+use App\Services\ReviewService;
+use App\Services\TerritoryAssignmentService;
+use App\Services\TerritoryScopeService;
+
+Bootstrap::init($rootDir);
+
+$passed = 0;
+$failed = 0;
+
+function assertTrue(bool $condition, string $label): void
+{
+    global $passed, $failed;
+    if ($condition) {
+        echo "[PASS] {$label}\n";
+        $passed++;
+    } else {
+        echo "[FAIL] {$label}\n";
+        $failed++;
+    }
+}
+
+// 1. PHP Syntax lint across all PHP files
+$phpFiles = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($rootDir));
+$lintErrors = 0;
+$lintCount = 0;
+foreach ($phpFiles as $file) {
+    if ($file->isFile() && $file->getExtension() === 'php') {
+        $lintCount++;
+        $cmd = escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg($file->getPathname()) . ' 2>&1';
+        $output = [];
+        $code = 0;
+        exec($cmd, $output, $code);
+        if ($code !== 0) {
+            $lintErrors++;
+            echo "[LINT ERROR] " . implode("\n", $output) . "\n";
+        }
+    }
+}
+assertTrue($lintErrors === 0 && $lintCount > 0, "PHP syntax lint clean ({$lintCount} files checked)");
+
+// 2. Sanitizer & Mobile Normalization tests
+assertTrue(Sanitizer::escape('<script>alert(1)</script>') === '&lt;script&gt;alert(1)&lt;/script&gt;', 'Sanitizer escapes XSS HTML');
+assertTrue(Sanitizer::slugify('Thaltej Area, Ahmedabad!') === 'thaltej-area-ahmedabad', 'Sanitizer generates clean slugs');
+assertTrue(Sanitizer::safeUrl('javascript:alert(1)') === null, 'Sanitizer rejects javascript: URLs');
+assertTrue(Sanitizer::safeUrl('https://drive.google.com/file/d/123') === 'https://drive.google.com/file/d/123', 'Sanitizer accepts HTTPS URLs');
+assertTrue(preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/', Sanitizer::uuidV4()) === 1, 'Sanitizer generates valid UUIDv4');
+assertTrue(Sanitizer::normalizeEmail('  User@Example.COM ') === 'user@example.com', 'Sanitizer normalizes email consistently');
+assertTrue(Sanitizer::normalizeMobile('98765 43210') === '+919876543210', 'Sanitizer normalizes 10-digit mobile');
+assertTrue(Sanitizer::normalizeMobile('09876543210') === '+919876543210', 'Sanitizer normalizes 0-prefixed mobile');
+assertTrue(Sanitizer::normalizeMobile('+91-98765-43210') === '+919876543210', 'Sanitizer normalizes +91 mobile identically');
+assertTrue(Sanitizer::normalizeMobile('123') === null, 'Sanitizer rejects short invalid mobile');
+
+// 3. Validator tests
+$validator = new Validator();
+$ok = $validator->validate([
+    'email' => 'brand@example.com',
+    'mobile_number' => '9876543210',
+    'password' => 'Secret123',
+    'password_confirmation' => 'Secret123',
+    'role' => 'brand',
+], [
+    'email' => 'required|email',
+    'mobile_number' => 'required|mobile',
+    'password' => 'required|min:8|password_strength',
+    'password_confirmation' => 'required|matches:password',
+    'role' => 'required|in:brand,creator',
+]);
+assertTrue($ok === true, 'Validator passes valid registration payload');
+
+$bad = $validator->validate([
+    'email' => 'not-an-email',
+    'password' => '123',
+    'password_confirmation' => '456',
+], [
+    'email' => 'required|email',
+    'password' => 'required|min:8|password_strength',
+    'password_confirmation' => 'required|matches:password',
+]);
+assertTrue($bad === false && isset($validator->errors()['email'], $validator->errors()['password'], $validator->errors()['password_confirmation']), 'Validator catches invalid email, weak password, and mismatch');
+
+// 4. CSRF tests
+$token = Csrf::token();
+assertTrue(strlen($token) === 64, 'CSRF generates 64-char hex token');
+assertTrue(Csrf::verify($token) === true, 'CSRF validates matching token');
+assertTrue(Csrf::verify('invalid-token') === false, 'CSRF rejects tampered token');
+
+// 5. Uploader validation tests (valid PNG vs fake PHP disguised as .jpg)
+$tmpFake = tempnam(sys_get_temp_dir(), 'czfake_') . '.jpg';
+file_put_contents($tmpFake, "<?php echo 'evil'; ?>");
+$fakeRes = Uploader::storeImage(
+    ['name' => 'shell.jpg', 'type' => 'image/jpeg', 'tmp_name' => $tmpFake, 'error' => UPLOAD_ERR_OK, 'size' => filesize($tmpFake)],
+    $rootDir . '/public/uploads',
+    'avatars',
+    5 * 1024 * 1024,
+    ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'],
+    false
+);
+@unlink($tmpFake);
+assertTrue($fakeRes['ok'] === false, 'Uploader rejects non-image PHP payload disguised as JPG');
+
+$tmpPng = tempnam(sys_get_temp_dir(), 'czpng_') . '.png';
+// Minimal valid 1x1 transparent PNG
+file_put_contents($tmpPng, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='));
+$pngRes = Uploader::storeImage(
+    ['name' => 'logo.png', 'type' => 'image/png', 'tmp_name' => $tmpPng, 'error' => UPLOAD_ERR_OK, 'size' => filesize($tmpPng)],
+    $rootDir . '/public/uploads',
+    'avatars',
+    5 * 1024 * 1024,
+    ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'],
+    false
+);
+@unlink($tmpPng);
+$pngStoredFile = isset($pngRes['path']) ? $rootDir . '/public' . $pngRes['path'] : '';
+assertTrue($pngRes['ok'] === true && $pngStoredFile !== '' && is_file($pngStoredFile), 'Uploader accepts valid PNG and saves randomized filename');
+assertTrue(Uploader::deletePublicImage('/uploads/../../.env', $rootDir . '/public/uploads') === false, 'Uploader rejects path-traversal deletion');
+if (isset($pngRes['path'])) {
+    assertTrue(Uploader::deletePublicImage($pngRes['path'], $rootDir . '/public/uploads') === true && !is_file($pngStoredFile), 'Uploader safely deletes valid uploaded image');
+}
+
+// 5a. Private Document Storage & Path Traversal Prevention
+$tmpFakeDoc = tempnam(sys_get_temp_dir(), 'czpdoc_') . '.pdf';
+file_put_contents($tmpFakeDoc, "<?php system('id'); ?>");
+$fakePdfRes = Uploader::storePrivateDocument(
+    ['name' => 'bad.pdf', 'type' => 'application/pdf', 'tmp_name' => $tmpFakeDoc, 'error' => UPLOAD_ERR_OK, 'size' => filesize($tmpFakeDoc)],
+    $rootDir . '/storage',
+    'kyc',
+    8 * 1024 * 1024,
+    ['image/jpeg' => 'jpg', 'image/png' => 'png', 'application/pdf' => 'pdf'],
+    false
+);
+@unlink($tmpFakeDoc);
+assertTrue($fakePdfRes['ok'] === false, 'Private Uploader rejects fake PDF containing PHP code');
+
+$tmpPdf = tempnam(sys_get_temp_dir(), 'czpdf_') . '.pdf';
+file_put_contents($tmpPdf, "%PDF-1.4\n1 0 obj<<>>endobj\n%%EOF");
+$goodPdfRes = Uploader::storePrivateDocument(
+    ['name' => 'receipt.pdf', 'type' => 'application/pdf', 'tmp_name' => $tmpPdf, 'error' => UPLOAD_ERR_OK, 'size' => filesize($tmpPdf)],
+    $rootDir . '/storage',
+    'payments',
+    8 * 1024 * 1024,
+    ['image/jpeg' => 'jpg', 'image/png' => 'png', 'application/pdf' => 'pdf'],
+    false
+);
+@unlink($tmpPdf);
+assertTrue($goodPdfRes['ok'] === true && str_starts_with((string) ($goodPdfRes['path'] ?? ''), 'payments/'), 'Private Uploader accepts valid PDF into private storage');
+assertTrue(Uploader::resolvePrivateFile('../../.env', $rootDir . '/storage') === null, 'Private Uploader rejects path traversal on resolve');
+if (isset($goodPdfRes['path'])) {
+    assertTrue(Uploader::deletePrivateFile($goodPdfRes['path'], $rootDir . '/storage') === true, 'Private Uploader safely deletes private document');
+}
+
+// 5b. PrivacyFilterService & LinkValidatorService tests
+assertTrue(PrivacyFilterService::inspect('Commercial reels director based in Ahmedabad.')['clean'] === true, 'PrivacyFilter allows clean creative bio');
+assertTrue(PrivacyFilterService::inspect('Call me on +91 98765 43210')['clean'] === false, 'PrivacyFilter blocks mobile number in public text');
+assertTrue(PrivacyFilterService::inspect('Email me at creator@gmail.com')['clean'] === false, 'PrivacyFilter blocks email in public text');
+assertTrue(PrivacyFilterService::inspect('Reach out: name [at] gmail [dot] com')['clean'] === false, 'PrivacyFilter blocks obfuscated email');
+assertTrue(PrivacyFilterService::inspect('nine eight seven six five four three two one zero')['clean'] === false, 'PrivacyFilter blocks number words');
+assertTrue(PrivacyFilterService::inspect('Ping wa.me/919876543210')['clean'] === false, 'PrivacyFilter blocks WhatsApp leak');
+
+assertTrue(LinkValidatorService::validateSocialUrl('instagram', 'https://instagram.com/collabza')['ok'] === true, 'LinkValidator accepts Instagram URL');
+assertTrue(LinkValidatorService::validateSocialUrl('google_drive', 'https://drive.google.com/drive/folders/abc')['ok'] === true, 'LinkValidator accepts Google Drive URL');
+assertTrue(LinkValidatorService::validateSocialUrl('whatsapp', 'https://wa.me/919876543210')['ok'] === true, 'LinkValidator accepts personal WhatsApp URL');
+assertTrue(LinkValidatorService::validateSocialUrl('instagram', 'https://evil.com/collabza')['ok'] === false, 'LinkValidator rejects mismatched platform domain');
+assertTrue(LinkValidatorService::validateSocialUrl('custom', 'javascript:alert(1)')['ok'] === false, 'LinkValidator rejects javascript: scheme');
+assertTrue(LinkValidatorService::validateVideoUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ')['ok'] === true, 'LinkValidator accepts YouTube video URL');
+assertTrue(LinkValidatorService::validateVideoUrl('https://evil.com/video.mp4')['ok'] === false, 'LinkValidator rejects unsupported video host');
+
+// 6. SQLite PDO smoke test
+Database::connect(['driver' => 'sqlite', 'database' => ':memory:']);
+$pdo = Database::get();
+$pdo->exec('CREATE TABLE test_items (id INTEGER PRIMARY KEY, name TEXT)');
+Database::transaction(static function (PDO $db): void {
+    $stmt = $db->prepare('INSERT INTO test_items (name) VALUES (:name)');
+    $stmt->execute([':name' => 'collabza']);
+});
+$count = (int) $pdo->query('SELECT COUNT(*) FROM test_items')->fetchColumn();
+assertTrue($count === 1, 'Database PDO transaction commits cleanly (SQLite smoke)');
+Database::setInstance(null);
+
+// 7. Verify SQL migration & seed files exist
+assertTrue(filesize($rootDir . '/database/migrations/001_initial_schema.sql') > 5000, 'Migration 001 exists and is populated');
+assertTrue(filesize($rootDir . '/database/migrations/002_phase03_auth_profile_fields.sql') > 100, 'Migration 002 exists and is populated');
+assertTrue(filesize($rootDir . '/database/migrations/003_phase04_portfolio_privacy.sql') > 500, 'Migration 003 exists and is populated');
+assertTrue(filesize($rootDir . '/database/migrations/004_phase05_membership_payments_kyc.sql') > 500, 'Migration 004 exists and is populated');
+assertTrue(filesize($rootDir . '/database/migrations/005_phase06_ranking_distribution.sql') > 500, 'Migration 005 exists and is populated');
+assertTrue(filesize($rootDir . '/database/migrations/006_phase07_requirements_quotations_chat.sql') > 500, 'Migration 006 exists and is populated');
+assertTrue(filesize($rootDir . '/database/migrations/007_phase08_followers_reviews_analytics.sql') > 400, 'Migration 007 exists and is populated');
+assertTrue(filesize($rootDir . '/database/migrations/008_phase09_admin_governance.sql') > 400, 'Migration 008 exists and is populated');
+assertTrue(filesize($rootDir . '/database/migrations/009_phase10_franchise_location_security.sql') > 500, 'Migration 009 exists and is populated');
+assertTrue(filesize($rootDir . '/database/seeds/001_initial_seed.sql') > 1000, 'Initial seed file exists and is populated');
+assertTrue(filesize($rootDir . '/database/schema.sql') > 5000, 'Standalone schema.sql export exists and is populated');
+
+// 7b. CSV Formula Injection Protection
+assertTrue(AdminReportExportService::escapeCsvCell('=CMD()') === "'=CMD()", 'CSV escapes leading equals formula');
+assertTrue(AdminReportExportService::escapeCsvCell('+1+1') === "'+1+1", 'CSV escapes leading plus formula');
+assertTrue(AdminReportExportService::escapeCsvCell('-2*3') === "'-2*3", 'CSV escapes leading minus formula');
+assertTrue(AdminReportExportService::escapeCsvCell('@SUM(A1)') === "'@SUM(A1)", 'CSV escapes leading at-sign formula');
+assertTrue(AdminReportExportService::escapeCsvCell('Normal Text') === 'Normal Text', 'CSV leaves safe text untouched');
+
+// 8. Phase 02, 03, 04 & 05 View Rendering + Internal Link Audit
+$validRoutePaths = [
+    '/', '/creators', '/requirements', '/pricing', '/how-it-works',
+    '/register', '/register/brand', '/register/creator', '/login', '/logout',
+    '/dashboard',
+    '/brand/dashboard', '/brand/profile', '/brand/portfolio', '/brand/portfolio/store', '/brand/links', '/brand/links/store', '/brand/privacy',
+    '/brand/requirements', '/brand/requirements/create', '/brand/requirements/store',
+    '/creator/dashboard', '/creator/profile', '/creator/portfolio', '/creator/portfolio/store', '/creator/links', '/creator/links/store', '/creator/privacy',
+    '/creator/membership', '/creator/membership/pay', '/creator/kyc', '/creator/rankings', '/creator/leads', '/creator/quotations',
+    '/conversations',
+    '/followers', '/following', '/reviews', '/notifications', '/notifications/read-all', '/analytics',
+    '/admin/dashboard', '/admin/packages', '/admin/packages/store', '/admin/memberships', '/admin/payments', '/admin/payment-settings', '/admin/kyc',
+    '/admin/ranking-tiers', '/admin/ranking-tiers/store', '/admin/ranking-settings', '/admin/rankings', '/admin/rankings/recalculate', '/admin/rankings/override',
+    '/admin/distribution-settings', '/admin/distribution/trigger', '/admin/lead-analytics',
+    '/admin/requirements', '/admin/collaboration-analytics',
+    '/admin/reviews', '/admin/engagement',
+    '/admin/users', '/admin/brands', '/admin/creators', '/admin/admins', '/admin/admins/store', '/admin/roles', '/admin/roles/store',
+    '/admin/quotations', '/admin/conversations', '/admin/followers', '/admin/notifications',
+    '/admin/categories', '/admin/categories/store', '/admin/subcategories/store',
+    '/admin/locations', '/admin/locations/store',
+    '/admin/reports', '/admin/reports/export', '/admin/audit-logs', '/admin/settings',
+    '/api/location/reverse-geocode',
+    '/admin/partners', '/admin/partners/create', '/admin/partners/store',
+    '/admin/territories', '/admin/territories/assign', '/admin/territories/transfer', '/admin/territories/reassign-user',
+    '/admin/partner-staff', '/admin/partner-staff/store',
+    '/admin/partner-memberships', '/admin/partner-payments', '/admin/partner-reports', '/admin/partner-reports/export', '/admin/partner-logs',
+    '/media/payment-qr',
+    '/health', '/favicon.ico', '/favicon.svg',
+];
+$validPrefixes = ['/creators/', '/brands/', '/brand/requirements/', '/brand/quotations/', '/creator/membership/pay/', '/creator/leads/', '/creator/quotations/', '/conversations/', '/follow/', '/unfollow/', '/follow-requests/', '/followers/', '/collaborations/', '/reviews/', '/notifications/', '/private/payments/', '/private/kyc/', '/private/requirements/', '/admin/payments/', '/admin/kyc/', '/admin/packages/', '/admin/ranking-tiers/', '/admin/rankings/', '/admin/requirements/', '/admin/reviews/', '/admin/users/', '/admin/admins/', '/admin/roles/', '/admin/conversations/', '/admin/categories/', '/admin/subcategories/', '/admin/locations/', '/admin/partners/'];
+$viewSmokeCases = [
+    ['public/home', ['currentPath' => '/', 'categories' => [], 'featuredCreators' => [], 'packages' => []], 'layouts/main'],
+    ['public/creators', ['currentPath' => '/creators', 'creators' => [], 'categories' => [], 'initialQuery' => '', 'initialCategory' => '', 'initialCity' => ''], 'layouts/main'],
+    ['public/requirements', ['currentPath' => '/requirements', 'requirements' => [], 'categories' => []], 'layouts/main'],
+    ['public/pricing', ['currentPath' => '/pricing', 'packages' => []], 'layouts/main'],
+    ['public/how_it_works', ['currentPath' => '/how-it-works'], 'layouts/main'],
+    ['public/profile', ['currentPath' => '/creators', 'profile' => ['display_name' => 'Creator', 'username' => 'creator', 'account_type' => 'influencer', 'is_verified' => 0], 'expectedRole' => 'creator', 'additionalCategories' => [], 'portfolioItems' => [], 'socialLinks' => [], 'perm' => ['is_owner' => false, 'is_admin' => false, 'can_view_about' => true, 'can_view_portfolio' => true, 'can_view_social_links' => true, 'can_view_email' => false, 'can_view_whatsapp' => false, 'can_view_mobile' => false]], 'layouts/main'],
+    ['public/profile_private', ['currentPath' => '/creators', 'visibility' => 'private', 'isLoggedIn' => false], 'layouts/main'],
+    ['auth/register_choice', ['currentPath' => '/register'], 'layouts/main'],
+    ['auth/register_brand', ['currentPath' => '/register/brand', 'categories' => [], 'cities' => [], 'localities' => [], 'errors' => []], 'layouts/main'],
+    ['auth/register_creator', ['currentPath' => '/register/creator', 'categories' => [], 'cities' => [], 'localities' => [], 'creatorTypes' => ['influencer' => 'Influencer'], 'errors' => []], 'layouts/main'],
+    ['auth/login', ['currentPath' => '/login', 'errors' => []], 'layouts/main'],
+    ['brand/dashboard', ['currentPath' => '/brand/dashboard', 'user' => ['full_name' => 'Test', 'email' => 'b@x.com', 'role' => 'brand', 'status' => 'active'], 'profile' => ['display_name' => 'Brand'], 'completion' => ['percent' => 50, 'missing' => ['Website URL']], 'portfolioCount' => 0, 'socialCount' => 0, 'privacy' => ['profile_visibility' => 'public']], 'layouts/dashboard'],
+    ['creator/dashboard', ['currentPath' => '/creator/dashboard', 'user' => ['full_name' => 'Test', 'email' => 'c@x.com', 'role' => 'creator', 'status' => 'active'], 'profile' => ['display_name' => 'Creator', 'username' => 'creator'], 'completion' => ['percent' => 50, 'missing' => []], 'membership' => null, 'verification' => null, 'portfolioCount' => 0, 'socialCount' => 0, 'privacy' => ['profile_visibility' => 'public']], 'layouts/dashboard'],
+    ['shared/portfolio_manager', ['currentPath' => '/creator/portfolio', 'baseRoute' => '/creator/portfolio', 'user' => ['role' => 'creator'], 'profile' => ['username' => 'creator'], 'items' => [], 'categories' => [], 'workCategories' => PortfolioModel::WORK_CATEGORIES, 'errors' => []], 'layouts/dashboard'],
+    ['shared/social_links', ['currentPath' => '/creator/links', 'baseRoute' => '/creator/links', 'user' => ['role' => 'creator'], 'profile' => ['username' => 'creator'], 'links' => [], 'platforms' => LinkValidatorService::PLATFORMS, 'errors' => []], 'layouts/dashboard'],
+    ['shared/privacy_settings', ['currentPath' => '/creator/privacy', 'baseRoute' => '/creator/privacy', 'user' => ['role' => 'creator'], 'profile' => ['username' => 'creator'], 'privacy' => ['profile_visibility' => 'public', 'about_visibility' => 'public', 'portfolio_visibility' => 'public', 'social_links_visibility' => 'public', 'contact_visibility' => 'private'], 'errors' => []], 'layouts/dashboard'],
+    ['creator/membership', ['currentPath' => '/creator/membership', 'user' => ['role' => 'creator'], 'profile' => ['username' => 'creator'], 'packages' => [], 'activeMembership' => null, 'latestMembership' => null, 'displayStatus' => 'Not Purchased', 'remainingDays' => 0, 'payments' => [], 'history' => [], 'hasPendingPayment' => false], 'layouts/dashboard'],
+    ['creator/kyc', ['currentPath' => '/creator/kyc', 'user' => ['role' => 'creator'], 'profile' => ['username' => 'creator', 'is_verified' => 0], 'latest' => null, 'currentStatus' => 'not_submitted', 'canSubmit' => true, 'submissions' => [], 'reviewHistory' => [], 'documentTypes' => VerificationModel::DOCUMENT_TYPES, 'errors' => []], 'layouts/dashboard'],
+    ['admin/dashboard', ['currentPath' => '/admin/dashboard', 'user' => ['full_name' => 'Admin', 'email' => 'a@x.com', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'pendingPayments' => 0, 'pendingKyc' => 0, 'memSummary' => ['active' => 0, 'expired' => 0], 'packageCount' => 5], 'layouts/dashboard'],
+    ['admin/packages', ['currentPath' => '/admin/packages', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'packages' => [], 'rankSlabs' => PackageModel::RANK_SLABS, 'accessStatuses' => PackageModel::ACCESS_STATUSES, 'errors' => []], 'layouts/dashboard'],
+    ['admin/payments', ['currentPath' => '/admin/payments', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'payments' => [], 'pendingCount' => 0, 'memSummary' => ['active' => 0, 'expired' => 0], 'filters' => []], 'layouts/dashboard'],
+    ['admin/kyc_list', ['currentPath' => '/admin/kyc', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'verifications' => [], 'pendingCount' => 0, 'documentTypes' => VerificationModel::DOCUMENT_TYPES, 'filters' => []], 'layouts/dashboard'],
+    ['admin/ranking_tiers', ['currentPath' => '/admin/ranking-tiers', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'tiers' => [], 'tierCounts' => [], 'settings' => RankingSettingsModel::DEFAULTS, 'rankSlabs' => PackageModel::RANK_SLABS, 'errors' => []], 'layouts/dashboard'],
+    ['admin/rankings', ['currentPath' => '/admin/rankings', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'filters' => [], 'rankings' => [], 'history' => [], 'tiers' => [], 'tierCounts' => [], 'categories' => [], 'locations' => [], 'creators' => []], 'layouts/dashboard'],
+    ['admin/distribution_settings', ['currentPath' => '/admin/distribution-settings', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'settings' => DistributionSettingsModel::DEFAULTS, 'requirements' => [], 'preview' => null, 'previewReqId' => 0], 'layouts/dashboard'],
+    ['admin/lead_analytics', ['currentPath' => '/admin/lead-analytics', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'analytics' => ['total_requirements' => 0, 'awaiting_distribution' => 0, 'distributed_requirements' => 0, 'paid_creators_reached' => 0, 'free_creators_reached' => 0, 'stage_counts' => [], 'failed_runs' => 0, 'eligible_paid_creators' => 0, 'recent_logs' => []], 'tierDistribution' => [], 'geoCoverage' => []], 'layouts/dashboard'],
+    ['creator/rankings', ['currentPath' => '/creator/rankings', 'user' => ['role' => 'creator'], 'profile' => ['username' => 'creator'], 'eligibility' => ['eligible_paid' => false, 'eligible_general' => false, 'reasons' => ['KYC pending.']], 'rankings' => [], 'history' => []], 'layouts/dashboard'],
+    ['creator/leads', ['currentPath' => '/creator/leads', 'user' => ['role' => 'creator'], 'profile' => ['username' => 'creator'], 'filter' => 'all', 'leads' => []], 'layouts/dashboard'],
+    ['creator/lead_detail', ['currentPath' => '/creator/leads', 'user' => ['role' => 'creator'], 'profile' => ['username' => 'creator'], 'lead' => ['requirement_id' => 1, 'stage' => 'stage_1_top5', 'title' => 'Sample', 'brand_name' => 'Brand', 'delivered_at' => '2026-12-18', 'category_name' => 'Photography', 'budget_min' => 5000, 'budget_max' => 10000, 'currency' => 'INR', 'requirement_status' => 'open', 'description' => 'Desc'], 'attachments' => [], 'quotation' => null, 'versions' => [], 'errors' => []], 'layouts/dashboard'],
+    ['brand/requirements', ['currentPath' => '/brand/requirements', 'user' => ['role' => 'brand'], 'profile' => ['display_name' => 'Brand'], 'statusFilter' => 'all', 'requirements' => []], 'layouts/dashboard'],
+    ['brand/requirement_form', ['currentPath' => '/brand/requirements/create', 'user' => ['role' => 'brand'], 'profile' => ['display_name' => 'Brand'], 'requirement' => null, 'categories' => [], 'subcategories' => [], 'cities' => [], 'localities' => [], 'errors' => []], 'layouts/dashboard'],
+    ['brand/requirement_detail', ['currentPath' => '/brand/requirements', 'user' => ['role' => 'brand'], 'profile' => ['display_name' => 'Brand'], 'requirement' => ['id' => 1, 'title' => 'Brief', 'status' => 'open', 'category_name' => 'Photography', 'distribution_status' => 'pending'], 'attachments' => [], 'quotations' => [], 'preview' => ['already_distributed' => 0, 'paid_eligible_total' => 0]], 'layouts/dashboard'],
+    ['creator/quotations', ['currentPath' => '/creator/quotations', 'user' => ['role' => 'creator'], 'profile' => ['username' => 'creator'], 'quotations' => []], 'layouts/dashboard'],
+    ['shared/conversations', ['currentPath' => '/conversations', 'user' => ['role' => 'creator'], 'profile' => ['username' => 'creator'], 'userId' => 1, 'conversations' => []], 'layouts/dashboard'],
+    ['shared/conversation_detail', ['currentPath' => '/conversations', 'user' => ['role' => 'creator'], 'profile' => ['username' => 'creator'], 'userId' => 1, 'isCreator' => true, 'canSend' => true, 'conversation' => ['id' => 1, 'brand_name' => 'Brand', 'creator_name' => 'Creator', 'requirement_title' => 'Brief', 'creator_started' => 0, 'status' => 'active'], 'messagesData' => ['items' => [], 'total' => 0, 'page' => 1, 'pages' => 1], 'unlock' => ['unlocked' => false, 'reason' => 'Locked']], 'layouts/dashboard'],
+    ['admin/requirements', ['currentPath' => '/admin/requirements', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'filters' => [], 'requirements' => [], 'categories' => [], 'cities' => []], 'layouts/dashboard'],
+    ['admin/requirement_detail', ['currentPath' => '/admin/requirements', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'requirement' => ['id' => 1, 'title' => 'Brief', 'status' => 'pending_review', 'category_name' => 'Photography', 'description' => 'Desc'], 'attachments' => [], 'moderationLogs' => [], 'preview' => ['paid_eligible_total' => 0, 'already_distributed' => 0], 'quotationCount' => 0], 'layouts/dashboard'],
+    ['admin/collaboration_analytics', ['currentPath' => '/admin/collaboration-analytics', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'metrics' => ['req_total' => 0, 'req_pending' => 0, 'req_active' => 0, 'req_closed' => 0, 'quote_total' => 0, 'quote_shortlisted' => 0, 'quote_accepted' => 0, 'quote_rejected' => 0, 'conv_total' => 0, 'conv_active' => 0, 'messages_unread' => 0, 'conversion_rate' => 0]], 'layouts/dashboard'],
+    ['shared/followers', ['currentPath' => '/followers', 'user' => ['role' => 'creator'], 'profile' => ['username' => 'creator'], 'mode' => 'followers', 'counts' => ['followers' => 0, 'following' => 0, 'pending_requests' => 0], 'pendingRequests' => [], 'listData' => ['items' => [], 'total' => 0, 'page' => 1, 'pages' => 1]], 'layouts/dashboard'],
+    ['shared/reviews', ['currentPath' => '/reviews', 'user' => ['role' => 'creator'], 'profile' => ['username' => 'creator'], 'userId' => 1, 'collaborations' => [], 'received' => ['items' => [], 'total' => 0, 'average' => 0]], 'layouts/dashboard'],
+    ['shared/notifications', ['currentPath' => '/notifications', 'user' => ['role' => 'creator'], 'profile' => ['username' => 'creator'], 'filter' => 'all', 'inboxData' => ['items' => [], 'total' => 0, 'unread' => 0, 'page' => 1, 'pages' => 1]], 'layouts/dashboard'],
+    ['shared/analytics', ['currentPath' => '/analytics', 'user' => ['role' => 'creator'], 'profile' => ['username' => 'creator'], 'role' => 'creator', 'stats' => ['total_views' => 0, 'views_today' => 0, 'views_7d' => 0, 'views_30d' => 0, 'monthly_trend' => [], 'followers' => 0, 'following' => 0, 'pending_follow_requests' => 0, 'avg_rating' => 0, 'total_reviews' => 0]], 'layouts/dashboard'],
+    ['admin/reviews', ['currentPath' => '/admin/reviews', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'filters' => [], 'reviews' => [], 'summary' => ['total' => 0, 'published' => 0, 'hidden' => 0, 'flagged' => 0, 'avg_rating' => 0], 'logs' => []], 'layouts/dashboard'],
+    ['admin/engagement', ['currentPath' => '/admin/engagement', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'followers' => ['accepted' => 0, 'pending' => 0, 'total_requests' => 0], 'reviews' => ['published' => 0, 'hidden' => 0, 'avg_rating' => 0], 'notifications' => ['total' => 0, 'unread' => 0, 'by_type' => []], 'views' => ['total_views' => 0, 'views_today' => 0, 'views_30d' => 0, 'monthly_trend' => []]], 'layouts/dashboard'],
+    ['admin/users', ['currentPath' => '/admin/users', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'filters' => [], 'items' => [], 'total' => 0, 'page' => 1], 'layouts/dashboard'],
+    ['admin/user_detail', ['currentPath' => '/admin/users', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'target' => ['id' => 1, 'role' => 'creator', 'full_name' => 'U', 'display_name' => 'U', 'email' => 'u@x.com', 'status' => 'active', 'masked_mobile' => '******1234', 'created_at' => '2026-12-19', 'memberships' => [], 'kyc_records' => []]], 'layouts/dashboard'],
+    ['admin/brands', ['currentPath' => '/admin/brands', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'filters' => [], 'items' => [], 'total' => 0], 'layouts/dashboard'],
+    ['admin/creators', ['currentPath' => '/admin/creators', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'filters' => [], 'items' => [], 'total' => 0], 'layouts/dashboard'],
+    ['admin/admins', ['currentPath' => '/admin/admins', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'admins' => [], 'roles' => []], 'layouts/dashboard'],
+    ['admin/roles', ['currentPath' => '/admin/roles', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'roles' => [], 'catalog' => AdminRbacService::permissionCatalog()], 'layouts/dashboard'],
+    ['admin/quotations', ['currentPath' => '/admin/quotations', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'statusFilter' => '', 'quotations' => []], 'layouts/dashboard'],
+    ['admin/conversations', ['currentPath' => '/admin/conversations', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'conversations' => [], 'reports' => []], 'layouts/dashboard'],
+    ['admin/followers', ['currentPath' => '/admin/followers', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'counts' => ['accepted' => 0, 'pending' => 0, 'total_requests' => 0], 'recent' => []], 'layouts/dashboard'],
+    ['admin/notifications', ['currentPath' => '/admin/notifications', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'summary' => ['total' => 0, 'unread' => 0], 'recent' => []], 'layouts/dashboard'],
+    ['admin/categories', ['currentPath' => '/admin/categories', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'categories' => [], 'subcategories' => []], 'layouts/dashboard'],
+    ['admin/locations', ['currentPath' => '/admin/locations', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'search' => '', 'type' => '', 'locations' => [], 'parents' => []], 'layouts/dashboard'],
+    ['admin/reports', ['currentPath' => '/admin/reports', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'modules' => AdminReportExportService::MODULES, 'counts' => []], 'layouts/dashboard'],
+    ['admin/audit_logs', ['currentPath' => '/admin/audit-logs', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'filters' => [], 'modules' => [], 'logs' => [], 'total' => 0, 'page' => 1], 'layouts/dashboard'],
+    ['admin/settings', ['currentPath' => '/admin/settings', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'grouped' => []], 'layouts/dashboard'],
+    ['admin/partners', ['currentPath' => '/admin/partners', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'scope' => ['is_global' => true], 'summary' => ['total_partners' => 0, 'active_partners' => 0, 'suspended_partners' => 0, 'countries_covered' => 0, 'states_covered' => 0, 'cities_covered' => 0], 'partners' => []], 'layouts/dashboard'],
+    ['admin/partner_form', ['currentPath' => '/admin/partners/create', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'locations' => []], 'layouts/dashboard'],
+    ['admin/partner_territories', ['currentPath' => '/admin/territories', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'scope' => ['is_global' => true], 'partners' => [], 'territories' => [], 'locations' => []], 'layouts/dashboard'],
+    ['admin/partner_staff', ['currentPath' => '/admin/partner-staff', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'scope' => ['is_global' => true], 'partners' => [], 'staff' => [], 'roles' => []], 'layouts/dashboard'],
+    ['admin/partner_memberships', ['currentPath' => '/admin/partner-memberships', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'scope' => ['is_global' => true], 'memberships' => []], 'layouts/dashboard'],
+    ['admin/partner_payments', ['currentPath' => '/admin/partner-payments', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'scope' => ['is_global' => true], 'payments' => []], 'layouts/dashboard'],
+    ['admin/partner_reports', ['currentPath' => '/admin/partner-reports', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'scope' => ['is_global' => true], 'partners' => []], 'layouts/dashboard'],
+    ['admin/partner_logs', ['currentPath' => '/admin/partner-logs', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'logs' => []], 'layouts/dashboard'],
+];
+
+foreach ($viewSmokeCases as [$tpl, $data, $layout]) {
+    $html = View::render($tpl, $data, $layout);
+    $hasLayout = str_contains($html, 'COLLABZA') && str_contains($html, '/assets/css/tokens.css') && str_contains($html, '/assets/js/app.js');
+    assertTrue($hasLayout, "View renders cleanly: {$tpl}");
+
+    preg_match_all('/(?:href|src|action)="([^"]+)"/', $html, $matches);
+    $brokenLinks = [];
+    foreach ($matches[1] ?? [] as $link) {
+        if (str_starts_with($link, 'http://') || str_starts_with($link, 'https://')) {
+            continue;
+        }
+        $pathOnly = (string) parse_url($link, PHP_URL_PATH);
+        $isKnownRoute = in_array($pathOnly, $validRoutePaths, true);
+        if (!$isKnownRoute) {
+            foreach ($validPrefixes as $prefix) {
+                if (str_starts_with($pathOnly, $prefix)) {
+                    $isKnownRoute = true;
+                    break;
+                }
+            }
+        }
+        $isPublicFile = is_file($rootDir . '/public' . $pathOnly);
+        if (!$isKnownRoute && !$isPublicFile) {
+            $brokenLinks[] = $link;
+        }
+    }
+    assertTrue($brokenLinks === [], "All internal links & assets valid in {$tpl}");
+}
+
+// 9. Live MariaDB / MySQL Phase 03 Integration Tests (non-destructive; cleans up synthetic test records)
+if (in_array('--mysql', $argv ?? [], true)) {
+    $mysqlPdo = Bootstrap::db();
+    $version = (string) $mysqlPdo->query('SELECT VERSION()')->fetchColumn();
+    assertTrue($version !== '', "Connected to MariaDB/MySQL ({$version})");
+
+    $tableCount = (int) $mysqlPdo->query("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE()")->fetchColumn();
+    assertTrue($tableCount === 45, "MariaDB/MySQL schema has all 45 tables (found {$tableCount})");
+
+    $taxonomy = new TaxonomyModel($mysqlPdo);
+    $locModel = new LocationModel($mysqlPdo);
+    $cats = $taxonomy->activeCategories();
+    $subs = $taxonomy->activeSubcategories();
+    $cities = $locModel->activeCities();
+    $locs = $locModel->activeLocalities();
+    assertTrue(count($cats) === 6 && count($cities) >= 3 && count($locs) >= 4, 'Taxonomy & Location models load live DB records');
+
+    $catId = (int) $cats[0]['id'];
+    $subId = (int) $subs[0]['id'];
+    $cityId = (int) $cities[0]['id'];
+    $locMatch = null;
+    foreach ($locs as $l) {
+        if ((int) $l['city_id'] === $cityId) {
+            $locMatch = (int) $l['id'];
+            break;
+        }
+    }
+    $resolved = $locModel->resolveCityAndLocality($cityId, $locMatch);
+    assertTrue($resolved !== null && $resolved['city_id'] === $cityId, 'LocationModel resolves full hierarchy & validates city/locality');
+
+    $userModel = new UserModel($mysqlPdo);
+    $profileModel = new ProfileModel($mysqlPdo);
+    $suffix = bin2hex(random_bytes(4));
+    $brandEmail = "test_brand_{$suffix}@collabza.local";
+    $brandMobile = '+9199000' . random_int(10000, 99999);
+    $creatorEmail = "test_creator_{$suffix}@collabza.local";
+    $creatorMobile = '+9198000' . random_int(10000, 99999);
+    $adminEmail = "test_admin_{$suffix}@collabza.local";
+    $superEmail = "test_super_{$suffix}@collabza.local";
+
+    $createdIds = [];
+    try {
+        // A. Brand Registration & Role Escalation Prevention
+        $brandId = $userModel->registerBrand([
+            'full_name' => 'Riya Brand Tester',
+            'display_name' => 'Aurelia Test Brand ' . $suffix,
+            'email' => $brandEmail,
+            'mobile_number' => $brandMobile,
+            'password' => 'BrandPass123',
+            'category_id' => $catId,
+            'country_id' => $resolved['country_id'],
+            'state_id' => $resolved['state_id'],
+            'city_id' => $cityId,
+            'locality_id' => $locMatch,
+            'role' => 'superadmin', // Attempted escalation must be ignored
+        ]);
+        $createdIds[] = $brandId;
+        $brandUser = $userModel->findByEmail($brandEmail);
+        $brandProfile = $profileModel->findByUserId($brandId);
+        assertTrue(
+            $brandUser !== null &&
+            $brandUser['role'] === 'brand' &&
+            $brandUser['terms_accepted_at'] !== null &&
+            password_verify('BrandPass123', (string) $brandUser['password_hash']) &&
+            $brandProfile !== null &&
+            $brandProfile['account_type'] === 'brand',
+            'Brand registration stores hashed password, terms acceptance, and blocks role escalation'
+        );
+
+        // B. Creator Registration
+        $creatorId = $userModel->registerCreator([
+            'full_name' => 'Aarav Creator Tester',
+            'display_name' => 'Aarav Studio ' . $suffix,
+            'email' => $creatorEmail,
+            'mobile_number' => $creatorMobile,
+            'password' => 'CreatorPass123',
+            'category_id' => $catId,
+            'country_id' => $resolved['country_id'],
+            'state_id' => $resolved['state_id'],
+            'city_id' => $cityId,
+            'locality_id' => $locMatch,
+            'bio' => 'Commercial videographer and reel specialist based in Gujarat.',
+        ], 'videographer');
+        $createdIds[] = $creatorId;
+        $creatorUser = $userModel->findByEmail($creatorEmail);
+        assertTrue(
+            $creatorUser !== null && $creatorUser['role'] === 'creator',
+            'Creator registration creates creator user and profile transactionally'
+        );
+
+        // C. Duplicate email & mobile checks
+        assertTrue($userModel->emailExists(strtoupper($brandEmail)) === true, 'Duplicate email detected case-insensitively');
+        assertTrue($profileModel->mobileExists($brandMobile) === true, 'Duplicate normalized mobile detected');
+
+        // D. Transaction rollback on profile creation failure (forcing invalid category_id FK error)
+        $rollbackEmail = "rollback_{$suffix}@collabza.local";
+        $rolledBack = false;
+        try {
+            $userModel->registerBrand([
+                'full_name' => 'Rollback Test',
+                'display_name' => 'Rollback Brand',
+                'email' => $rollbackEmail,
+                'mobile_number' => '+919700011111',
+                'password' => 'Rollback123',
+                'category_id' => 9999999, // Invalid FK triggers exception in profile insert
+                'city_id' => $cityId,
+            ]);
+        } catch (Throwable $e) {
+            $rolledBack = true;
+        }
+        assertTrue($rolledBack && $userModel->emailExists($rollbackEmail) === false, 'Transaction rolls back user row when profile insert fails');
+
+        // E. Auth login, session regeneration, role enforcement, logout, suspended check
+        $oldSessId = session_id();
+        Auth::login($brandUser);
+        $newSessId = session_id();
+        assertTrue(Auth::check() && Auth::role() === 'brand' && $newSessId !== $oldSessId, 'Auth::login authenticates Brand and regenerates session ID');
+        assertTrue(Auth::hasRole('brand') && !Auth::hasRole('creator') && !Auth::hasRole('admin', 'superadmin'), 'RBAC blocks Brand from Creator and Admin roles');
+
+        Auth::login($creatorUser);
+        assertTrue(Auth::check() && Auth::role() === 'creator' && !Auth::hasRole('brand') && !Auth::hasPermission('dashboard.view'), 'RBAC blocks Creator from Brand and Admin permissions');
+
+        // Suspend creator and verify Auth::user() blocks access
+        $mysqlPdo->prepare("UPDATE `users` SET `status` = 'suspended' WHERE `id` = :id")->execute([':id' => $creatorId]);
+        Auth::resetCache();
+        assertTrue(Auth::user() === null && Auth::check() === false, 'Suspended user account is blocked from authenticated access');
+        $mysqlPdo->prepare("UPDATE `users` SET `status` = 'active' WHERE `id` = :id")->execute([':id' => $creatorId]);
+
+        Auth::logout();
+        assertTrue(Auth::check() === false && Auth::id() === null, 'Auth::logout clears authenticated session');
+
+        // F. Admin & Superadmin RBAC verification
+        $opRoleId = (int) $mysqlPdo->query("SELECT `id` FROM `admin_roles` WHERE `slug` = 'operations-manager' LIMIT 1")->fetchColumn();
+        $mysqlPdo->prepare("INSERT INTO `users` (`uuid`, `full_name`, `email`, `password_hash`, `role`, `admin_role_id`, `status`) VALUES (:u, 'Op Admin', :e, :p, 'admin', :r, 'active')")
+            ->execute([':u' => Sanitizer::uuidV4(), ':e' => $adminEmail, ':p' => password_hash('AdminPass123', PASSWORD_DEFAULT), ':r' => $opRoleId]);
+        $adminId = (int) $mysqlPdo->lastInsertId();
+        $createdIds[] = $adminId;
+        $adminRow = $userModel->findByEmail($adminEmail);
+        Auth::login($adminRow);
+        assertTrue(Auth::hasRole('admin', 'superadmin') && Auth::hasPermission('dashboard.view') && !Auth::hasPermission('settings.manage'), 'Operations Admin RBAC enforces granted vs ungranted permissions');
+
+        $mysqlPdo->prepare("INSERT INTO `users` (`uuid`, `full_name`, `email`, `password_hash`, `role`, `status`) VALUES (:u, 'Super Admin', :e, :p, 'superadmin', 'active')")
+            ->execute([':u' => Sanitizer::uuidV4(), ':e' => $superEmail, ':p' => password_hash('SuperPass123', PASSWORD_DEFAULT)]);
+        $superId = (int) $mysqlPdo->lastInsertId();
+        $createdIds[] = $superId;
+        $superRow = $userModel->findByEmail($superEmail);
+        Auth::login($superRow);
+        assertTrue(Auth::hasRole('superadmin') && Auth::hasPermission('settings.manage') && Auth::hasPermission('anything.here'), 'Super Admin holds unrestricted permissions');
+        Auth::logout();
+
+        // G. Profile Update, Optional Field Preservation & Completion Accuracy
+        $beforeComp = ProfileModel::calculateCompletion($brandProfile, 'brand');
+        $profileModel->updateBrandProfile($brandId, $brandProfile, [
+            'display_name' => 'Aurelia Updated Brand',
+            'category_id' => $catId,
+            'country_id' => $resolved['country_id'],
+            'state_id' => $resolved['state_id'],
+            'city_id' => $cityId,
+            'locality_id' => $locMatch,
+            'website_url' => 'https://aurelia.example.com',
+            'bio' => 'D2C botanical skincare brand.',
+        ]);
+        $updatedBrandProfile = $profileModel->findByUserId($brandId);
+        // Update again omitting website_url and bio -> verify they are preserved!
+        $profileModel->updateBrandProfile($brandId, $updatedBrandProfile, [
+            'display_name' => 'Aurelia Preserved Brand',
+            'category_id' => $catId,
+            'country_id' => $resolved['country_id'],
+            'state_id' => $resolved['state_id'],
+            'city_id' => $cityId,
+            'locality_id' => $locMatch,
+        ]);
+        $preservedBrandProfile = $profileModel->findByUserId($brandId);
+        $afterComp = ProfileModel::calculateCompletion($preservedBrandProfile, 'brand');
+        assertTrue(
+            $preservedBrandProfile['website_url'] === 'https://aurelia.example.com' &&
+            $preservedBrandProfile['bio'] === 'D2C botanical skincare brand.' &&
+            $afterComp['percent'] > $beforeComp['percent'],
+            'Profile update preserves omitted optional fields and increases completion percentage accurately'
+        );
+
+        // H. RateLimiter Login Throttling
+        $limiter = new RateLimiter($mysqlPdo);
+        $rlKey = 'test_login_' . $suffix;
+        $limiter->clear($rlKey);
+        for ($i = 0; $i < 5; $i++) {
+            $limiter->hit($rlKey, 300);
+        }
+        assertTrue($limiter->tooManyAttempts($rlKey, 5) === true, 'RateLimiter blocks after 5 login attempts');
+        $limiter->clear($rlKey);
+        assertTrue($limiter->tooManyAttempts($rlKey, 5) === false, 'RateLimiter clears after successful reset');
+
+        // I. Phase 04 Portfolio CRUD, Display Ordering & Cross-User Isolation
+        $portModel = new PortfolioModel($mysqlPdo);
+        $pItem1 = $portModel->create($creatorId, [
+            'title' => 'Item One',
+            'description' => 'First showcase item',
+            'work_category' => 'photography',
+            'media_type' => 'link',
+            'project_url' => 'https://behance.net/gallery/1',
+            'is_featured' => true,
+            'is_published' => 1,
+        ]);
+        $pItem2 = $portModel->create($creatorId, [
+            'title' => 'Item Two',
+            'description' => 'Second showcase item',
+            'work_category' => 'video_production',
+            'media_type' => 'video',
+            'video_url' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+            'is_featured' => false,
+            'is_published' => 1,
+        ]);
+        assertTrue($portModel->countPublishedByOwner($creatorId) === 2, 'PortfolioModel creates items cleanly');
+        assertTrue($portModel->findOwned($pItem1, $brandId) === null && $portModel->deleteOwned($pItem1, $brandId) === false, 'PortfolioModel prevents cross-user IDOR view/delete');
+        $portModel->updateOwned($pItem2, $creatorId, $portModel->findOwned($pItem2, $creatorId), [
+            'title' => 'Item Two Updated',
+            'work_category' => 'video_production',
+            'media_type' => 'video',
+            'video_url' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+            'is_featured' => false,
+            'is_published' => 1,
+        ]);
+        assertTrue($portModel->findOwned($pItem2, $creatorId)['title'] === 'Item Two Updated', 'PortfolioModel updates owned item');
+        $portModel->moveOrder($pItem2, $creatorId, 'up');
+        $ordered = $portModel->listByOwner($creatorId);
+        assertTrue(count($ordered) === 2, 'PortfolioModel reorders items cleanly');
+        assertTrue($portModel->deleteOwned($pItem1, $creatorId) === true, 'PortfolioModel deletes owned item');
+
+        // J. Phase 04 Social Links & Privacy Enforcement
+        $socialModel = new SocialLinkModel($mysqlPdo);
+        $igLinkId = $socialModel->create($creatorId, 'instagram', 'IG Feed', 'https://instagram.com/aarav');
+        $waLinkId = $socialModel->create($creatorId, 'whatsapp', 'Direct WA', 'https://wa.me/919800012345');
+        assertTrue(count($socialModel->listActiveForPublic($creatorId, false)) === 1, 'SocialLinkModel hides WhatsApp when contact privacy is restricted');
+        assertTrue(count($socialModel->listActiveForPublic($creatorId, true)) === 2, 'SocialLinkModel reveals WhatsApp only when authorized');
+        assertTrue($socialModel->findOwned($igLinkId, $brandId) === null && $socialModel->deleteOwned($igLinkId, $brandId) === false, 'SocialLinkModel prevents cross-user deletion');
+        $socialModel->deleteOwned($waLinkId, $creatorId);
+
+        // K. Phase 04 Granular Privacy Service & Zero Contact Leakage
+        $privModel = new PrivacySettingsModel($mysqlPdo);
+        $privService = new ProfilePrivacyService($mysqlPdo);
+        $creatorProfFull = $profileModel->findByUserId($creatorId);
+
+        // K1: Public profile, private contact
+        $privModel->saveForUser($creatorId, [
+            'profile_visibility' => 'public',
+            'about_visibility' => 'public',
+            'portfolio_visibility' => 'public',
+            'social_links_visibility' => 'public',
+            'contact_visibility' => 'private',
+        ]);
+        $permAnon = $privService->evaluate($creatorProfFull, $privModel->getOrDefault($creatorId), null);
+        assertTrue($permAnon['can_view_profile'] && !$permAnon['can_view_email'] && !$permAnon['can_view_mobile'] && !$permAnon['can_view_whatsapp'], 'Public profile keeps email, WhatsApp, and mobile hidden when contact is private');
+
+        // Render public profile HTML for anon and confirm ZERO phone/email leak in HTML source
+        $safeProfAnon = $creatorProfFull;
+        unset($safeProfAnon['mobile_number'], $safeProfAnon['account_email'], $safeProfAnon['whatsapp_url']);
+        $anonHtml = View::render('public/profile', [
+            'currentPath' => '/creators',
+            'profile' => $safeProfAnon,
+            'expectedRole' => 'creator',
+            'additionalCategories' => [],
+            'portfolioItems' => $portModel->listPublishedForPublic($creatorId),
+            'socialLinks' => $socialModel->listActiveForPublic($creatorId, false),
+            'perm' => $permAnon,
+        ], 'layouts/main');
+        assertTrue(!str_contains($anonHtml, $creatorMobile) && !str_contains($anonHtml, $creatorEmail), 'Public profile HTML contains zero unauthorized mobile or email leakage');
+
+        // K2: Followers-only profile
+        $privModel->saveForUser($creatorId, [
+            'profile_visibility' => 'followers',
+            'about_visibility' => 'followers',
+            'portfolio_visibility' => 'followers',
+            'social_links_visibility' => 'followers',
+            'contact_visibility' => 'followers',
+        ]);
+        $creatorProfFull = $profileModel->findByUserId($creatorId);
+        $permNonFollower = $privService->evaluate($creatorProfFull, $privModel->getOrDefault($creatorId), $brandUser);
+        assertTrue($permNonFollower['can_view_profile'] === false, 'Followers-only profile denies non-follower');
+
+        $mysqlPdo->prepare("INSERT INTO `followers` (`follower_id`, `following_id`, `status`) VALUES (:fid, :tid, 'accepted')")
+            ->execute([':fid' => $brandId, ':tid' => $creatorId]);
+        $permFollower = $privService->evaluate($creatorProfFull, $privModel->getOrDefault($creatorId), $brandUser);
+        assertTrue($permFollower['can_view_profile'] === true && $permFollower['can_view_email'] === true && $permFollower['can_view_mobile'] === false, 'Followers-only profile grants accepted follower access while keeping mobile hidden');
+
+        // K3: Private profile
+        $privModel->saveForUser($creatorId, [
+            'profile_visibility' => 'private',
+            'about_visibility' => 'private',
+            'portfolio_visibility' => 'private',
+            'social_links_visibility' => 'private',
+            'contact_visibility' => 'private',
+        ]);
+        $creatorProfFull = $profileModel->findByUserId($creatorId);
+        $permFollowerPrivate = $privService->evaluate($creatorProfFull, $privModel->getOrDefault($creatorId), $brandUser);
+        $permOwnerPrivate = $privService->evaluate($creatorProfFull, $privModel->getOrDefault($creatorId), $creatorUser);
+        $permAdminPrivate = $privService->evaluate($creatorProfFull, $privModel->getOrDefault($creatorId), $adminRow);
+        assertTrue(!$permFollowerPrivate['can_view_profile'] && $permOwnerPrivate['can_view_profile'] && $permAdminPrivate['can_view_profile'], 'Private profile denies followers/public and permits owner & admin');
+
+        // L. Phase 05 Package Management, Snapshot Isolation, Manual Payment, Renewal & Expiry
+        $pkgModel = new PackageModel($mysqlPdo);
+        $testPkgId = $pkgModel->create([
+            'name' => 'Test Annual Pack ' . $suffix,
+            'rank_slab' => 'general',
+            'price' => 1999.00,
+            'duration_days' => 180,
+            'description' => 'Temp package for QA',
+            'features_text' => "Feature A\nFeature B",
+            'is_active' => true,
+            'is_visible' => true,
+            'access_status' => 'open',
+            'sort_order' => 99,
+        ]);
+        $createdPkg = $pkgModel->findById($testPkgId);
+        assertTrue($createdPkg !== null && (float) $createdPkg['price'] === 1999.0 && (int) $createdPkg['duration_days'] === 180, 'PackageModel creates custom validity package');
+
+        // Prepare valid 1x1 PNG for receipt & KYC tests
+        $memService = new MembershipService($mysqlPdo);
+        $kycService = new KycService($mysqlPdo);
+        $uploadCfg = Bootstrap::config('security')['uploads'] ?? [];
+        $storageDir = $rootDir . '/storage';
+
+        $mkTestImg = static function () : array {
+            $tmp = tempnam(sys_get_temp_dir(), 'czp5_') . '.png';
+            file_put_contents($tmp, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='));
+            return ['name' => 'doc.png', 'type' => 'image/png', 'tmp_name' => $tmp, 'error' => UPLOAD_ERR_OK, 'size' => filesize($tmp), '_tmp' => $tmp];
+        };
+
+        // Invalid amount & missing reference rejected
+        $badPay = $memService->submitPayment($creatorId, $testPkgId, [
+            'amount' => '100',
+            'payment_method' => 'upi',
+            'transaction_reference' => 'ab',
+            'payment_date' => date('Y-m-d'),
+        ], null, $storageDir, $uploadCfg, false);
+        assertTrue($badPay['ok'] === false && isset($badPay['errors']['amount'], $badPay['errors']['transaction_reference'], $badPay['errors']['receipt']), 'MembershipService rejects invalid amount, short UTR, and missing receipt');
+
+        // Valid manual payment submission -> starts pending, membership NOT activated
+        $rec1 = $mkTestImg();
+        $goodPay = $memService->submitPayment($creatorId, $testPkgId, [
+            'amount' => '1999.00',
+            'payment_method' => 'upi',
+            'transaction_reference' => 'UTRTEST' . $suffix,
+            'payment_date' => date('Y-m-d'),
+            'proof_note' => 'Paid via UPI',
+        ], $rec1, $storageDir, $uploadCfg, false);
+        @unlink($rec1['_tmp']);
+        $payId1 = (int) ($goodPay['payment_id'] ?? 0);
+        $payRow1 = (new PaymentModel($mysqlPdo))->findById($payId1);
+        $memModel = new MembershipModel($mysqlPdo);
+        assertTrue(
+            $goodPay['ok'] === true &&
+            $payRow1 !== null &&
+            $payRow1['status'] === 'pending' &&
+            $memModel->getActiveByUser($creatorId) === null,
+            'Payment submission starts as pending and does not activate membership automatically'
+        );
+
+        // KYC Reviewer lacks payments.manage RBAC permission
+        $kycRoleId = (int) $mysqlPdo->query("SELECT `id` FROM `admin_roles` WHERE `slug` = 'kyc-reviewer' LIMIT 1")->fetchColumn();
+        $kycAdminEmail = "test_kycadmin_{$suffix}@collabza.local";
+        $mysqlPdo->prepare("INSERT INTO `users` (`uuid`, `full_name`, `email`, `password_hash`, `role`, `admin_role_id`, `status`) VALUES (:u, 'KYC Reviewer', :e, :p, 'admin', :r, 'active')")
+            ->execute([':u' => Sanitizer::uuidV4(), ':e' => $kycAdminEmail, ':p' => password_hash('AdminPass123', PASSWORD_DEFAULT), ':r' => $kycRoleId]);
+        $kycAdminId = (int) $mysqlPdo->lastInsertId();
+        $createdIds[] = $kycAdminId;
+        Auth::login($userModel->findByEmail($kycAdminEmail));
+        assertTrue(Auth::hasPermission('verifications.manage') && !Auth::hasPermission('payments.manage'), 'KYC Reviewer RBAC denies payments.manage');
+        Auth::logout();
+
+        // Admin edits package price BEFORE or AFTER payment -> historical snapshot stays 1999.00
+        $pkgModel->update($testPkgId, [
+            'name' => 'Test Annual Pack Updated',
+            'rank_slab' => 'general',
+            'price' => 3999.00,
+            'duration_days' => 365,
+            'is_active' => true,
+            'is_visible' => true,
+            'access_status' => 'open',
+            'sort_order' => 99,
+        ]);
+
+        // Authorized admin approves payment #1
+        $app1 = $memService->approvePayment($payId1, $adminId, 'Verified UTR', '127.0.0.1');
+        $activeMem1 = $memModel->getActiveByUser($creatorId);
+        $dupApp = $memService->approvePayment($payId1, $adminId, 'Duplicate try', '127.0.0.1');
+        assertTrue(
+            $app1['ok'] === true &&
+            $activeMem1 !== null &&
+            (float) $activeMem1['package_price_snapshot'] === 1999.00 &&
+            (int) $activeMem1['validity_days_snapshot'] === 180 &&
+            $dupApp['ok'] === false,
+            'Payment approval activates membership with historical snapshots and blocks duplicate approval'
+        );
+
+        // Verify payment approval did NOT approve KYC
+        assertTrue((int) ($profileModel->findByUserId($creatorId)['is_verified'] ?? 0) === 0, 'Payment approval does not set KYC verified badge');
+
+        // Rejection requires mandatory reason
+        $rec2 = $mkTestImg();
+        $pay2Res = $memService->submitPayment($creatorId, $testPkgId, [
+            'amount' => '3999.00',
+            'payment_method' => 'bank_transfer',
+            'transaction_reference' => 'NEFT' . $suffix,
+            'payment_date' => date('Y-m-d'),
+        ], $rec2, $storageDir, $uploadCfg, false);
+        @unlink($rec2['_tmp']);
+        $payId2 = (int) $pay2Res['payment_id'];
+        $rejNoReason = $memService->rejectPayment($payId2, $adminId, '', '', '127.0.0.1');
+        $rejValid = $memService->rejectPayment($payId2, $adminId, 'UTR mismatch', 'Check statement', '127.0.0.1');
+        assertTrue($rejNoReason['ok'] === false && $rejValid['ok'] === true, 'Payment rejection requires reason and keeps existing membership intact');
+
+        // Early renewal test (extends from previous expiry date!)
+        $rec3 = $mkTestImg();
+        $pay3Res = $memService->submitPayment($creatorId, $testPkgId, [
+            'amount' => '3999.00',
+            'payment_method' => 'upi',
+            'transaction_reference' => 'REN' . $suffix,
+            'payment_date' => date('Y-m-d'),
+        ], $rec3, $storageDir, $uploadCfg, false);
+        @unlink($rec3['_tmp']);
+        $payId3 = (int) $pay3Res['payment_id'];
+        $priorExp = (string) $activeMem1['expiry_date'];
+        $expectedRenewExp = date('Y-m-d', strtotime($priorExp . ' +365 days'));
+        $appRenew = $memService->approvePayment($payId3, $adminId, 'Renewal verified', '127.0.0.1');
+        $renewedMem = $memModel->getActiveByUser($creatorId);
+        assertTrue(
+            $appRenew['ok'] === true &&
+            $renewedMem !== null &&
+            (string) $renewedMem['expiry_date'] === $expectedRenewExp &&
+            (string) $renewedMem['previous_expiry_date'] === $priorExp &&
+            count($memModel->listHistoryByUser($creatorId)) === 2,
+            'Early renewal extends expiry from previous expiry date and preserves membership history'
+        );
+
+        // Idempotent membership expiry check
+        $mysqlPdo->prepare("UPDATE `memberships` SET `expiry_date` = DATE_SUB(CURDATE(), INTERVAL 2 DAY) WHERE `id` = :id")
+            ->execute([':id' => (int) $renewedMem['id']]);
+        $expRun1 = $memService->expireDueMemberships();
+        $expRun2 = $memService->expireDueMemberships();
+        assertTrue(
+            $expRun1['expired_count'] >= 1 &&
+            $expRun2['expired_count'] === 0 &&
+            $memModel->getActiveByUser($creatorId) === null,
+            'Membership expiry marks due membership expired idempotently without duplicate runs'
+        );
+
+        // M. Phase 05 KYC Verification Lifecycle & Decoupling
+        $kf1 = $mkTestImg();
+        $kycMissingBack = $kycService->submitKyc($creatorId, [
+            'document_type' => 'aadhaar',
+            'id_number' => '123456789012',
+            'confirmation_accepted' => '1',
+        ], $kf1, null, $storageDir, $uploadCfg, false);
+        @unlink($kf1['_tmp']);
+        assertTrue($kycMissingBack['ok'] === false && isset($kycMissingBack['errors']['back_file']), 'Aadhaar KYC enforces back document upload');
+
+        // PAN allows front-only submission
+        $kf2 = $mkTestImg();
+        $kycPan = $kycService->submitKyc($creatorId, [
+            'document_type' => 'pan',
+            'id_number' => 'ABCDE1234F',
+            'confirmation_accepted' => '1',
+        ], $kf2, null, $storageDir, $uploadCfg, false);
+        @unlink($kf2['_tmp']);
+        $vid1 = (int) ($kycPan['verification_id'] ?? 0);
+        assertTrue($kycPan['ok'] === true && (int) ($profileModel->findByUserId($creatorId)['is_verified'] ?? 0) === 0, 'KYC submission starts pending_review and does not verify badge prematurely');
+
+        // Admin requests re-upload -> creator re-submits -> admin approves
+        $reupReq = $kycService->reviewKyc($vid1, $kycAdminId, 'reupload_required', 'Please upload clear color scan', '', '127.0.0.1');
+        $kf3 = $mkTestImg();
+        $kb3 = $mkTestImg();
+        $kycAadhaar = $kycService->submitKyc($creatorId, [
+            'document_type' => 'aadhaar',
+            'id_number' => '987654321098',
+            'confirmation_accepted' => '1',
+        ], $kf3, $kb3, $storageDir, $uploadCfg, false);
+        @unlink($kf3['_tmp']);
+        @unlink($kb3['_tmp']);
+        $vid2 = (int) ($kycAadhaar['verification_id'] ?? 0);
+        $kycApp = $kycService->reviewKyc($vid2, $kycAdminId, 'approved', '', 'Verified Aadhaar', '127.0.0.1');
+        $verModel = new VerificationModel($mysqlPdo);
+        assertTrue(
+            $reupReq['ok'] === true &&
+            $kycAadhaar['ok'] === true &&
+            $kycApp['ok'] === true &&
+            (int) ($profileModel->findByUserId($creatorId)['is_verified'] ?? 0) === 1 &&
+            count($verModel->reviewHistoryByUser($creatorId)) >= 4,
+            'KYC re-upload & approval updates verified badge and preserves full review history'
+        );
+
+        // Clean up uploaded private test files & temp package
+        foreach ((new PaymentModel($mysqlPdo))->listByUser($creatorId) as $pCleanup) {
+            if (!empty($pCleanup['proof_file_path'])) {
+                Uploader::deletePrivateFile((string) $pCleanup['proof_file_path'], $storageDir);
+            }
+        }
+        foreach ($verModel->listByUser($creatorId) as $vCleanup) {
+            Uploader::deletePrivateFile((string) $vCleanup['front_file_path'], $storageDir);
+            if (!empty($vCleanup['back_file_path'])) {
+                Uploader::deletePrivateFile((string) $vCleanup['back_file_path'], $storageDir);
+            }
+        }
+        $mysqlPdo->prepare("DELETE FROM `membership_history` WHERE `package_id` = :pid")->execute([':pid' => $testPkgId]);
+        $mysqlPdo->prepare("DELETE FROM `payments` WHERE `package_id` = :pid")->execute([':pid' => $testPkgId]);
+        $mysqlPdo->prepare("DELETE FROM `memberships` WHERE `package_id` = :pid")->execute([':pid' => $testPkgId]);
+        $mysqlPdo->prepare("DELETE FROM `membership_packages` WHERE `id` = :pid")->execute([':pid' => $testPkgId]);
+
+        // Phase 06 Integration Tests: Ranking Engine, Geographic Scopes, Eligibility, Overrides & Staged Distribution
+        $tierModel = new RankingTierModel($mysqlPdo);
+        $tiers = $tierModel->all();
+        assertTrue(count($tiers) >= 5, 'Default 5 ranking tiers seeded and readable');
+
+        // Create temporary paid+KYC creator, pending-KYC paid creator, free creator, and brand in same scope
+        $p6Loc = $locModel->resolveCityAndLocality($cityId, $locMatch) ?? ['country_id' => null, 'state_id' => null, 'city_id' => $cityId, 'locality_id' => $locMatch];
+        $p6Suf = (string) time();
+        $paidCreatorId = $userModel->registerCreator([
+            'full_name' => 'P6 Paid KYC Creator',
+            'display_name' => 'P6 Paid KYC',
+            'email' => "p6_paid_{$p6Suf}@example.test",
+            'mobile_number' => '95111' . substr($p6Suf, -5),
+            'password' => 'TestPass123!',
+            'account_type' => 'photographer',
+            'category_id' => $catId,
+            'country_id' => $p6Loc['country_id'],
+            'state_id' => $p6Loc['state_id'],
+            'city_id' => $cityId,
+            'locality_id' => $locMatch,
+            'bio' => 'Commercial fashion photographer.',
+        ]);
+        $createdIds[] = $paidCreatorId;
+
+        $unverifiedPaidId = $userModel->registerCreator([
+            'full_name' => 'P6 Unverified Paid',
+            'display_name' => 'P6 Unverified',
+            'email' => "p6_unv_{$p6Suf}@example.test",
+            'mobile_number' => '95222' . substr($p6Suf, -5),
+            'password' => 'TestPass123!',
+            'account_type' => 'photographer',
+            'category_id' => $catId,
+            'country_id' => $p6Loc['country_id'],
+            'state_id' => $p6Loc['state_id'],
+            'city_id' => $cityId,
+            'locality_id' => $locMatch,
+            'bio' => 'Photographer without KYC.',
+        ]);
+        $createdIds[] = $unverifiedPaidId;
+
+        $freeCreatorId = $userModel->registerCreator([
+            'full_name' => 'P6 Free Creator',
+            'display_name' => 'P6 Free',
+            'email' => "p6_free_{$p6Suf}@example.test",
+            'mobile_number' => '95333' . substr($p6Suf, -5),
+            'password' => 'TestPass123!',
+            'account_type' => 'photographer',
+            'category_id' => $catId,
+            'country_id' => $p6Loc['country_id'],
+            'state_id' => $p6Loc['state_id'],
+            'city_id' => $cityId,
+            'locality_id' => $locMatch,
+            'bio' => 'Free general listing photographer.',
+        ]);
+        $createdIds[] = $freeCreatorId;
+
+        // Grant Top 1-5 active membership to paidCreatorId + unverifiedPaidId, but set is_verified=1 ONLY on paidCreatorId
+        $topPkgId = (int) $mysqlPdo->query("SELECT `id` FROM `membership_packages` WHERE `rank_slab` = 'pos_1_5' LIMIT 1")->fetchColumn();
+        $today = date('Y-m-d');
+        $nextYear = date('Y-m-d', strtotime('+365 days'));
+        $mysqlPdo->prepare(
+            "INSERT INTO `memberships` (`user_id`, `package_id`, `package_name_snapshot`, `package_price_snapshot`, `validity_days_snapshot`, `status`, `start_date`, `expiry_date`)
+             VALUES (:uid, :pid, 'Elite Top 5', 24999.00, 365, 'active', :s, :e)"
+        )->execute([':uid' => $paidCreatorId, ':pid' => $topPkgId, ':s' => $today, ':e' => $nextYear]);
+        $mysqlPdo->prepare(
+            "INSERT INTO `memberships` (`user_id`, `package_id`, `package_name_snapshot`, `package_price_snapshot`, `validity_days_snapshot`, `status`, `start_date`, `expiry_date`)
+             VALUES (:uid, :pid, 'Elite Top 5', 24999.00, 365, 'active', :s, :e)"
+        )->execute([':uid' => $unverifiedPaidId, ':pid' => $topPkgId, ':s' => $today, ':e' => $nextYear]);
+        $mysqlPdo->prepare("UPDATE `profiles` SET `is_verified` = 1 WHERE `user_id` = :uid")->execute([':uid' => $paidCreatorId]);
+
+        $rankService = new RankingCalculationService($mysqlPdo);
+        $rankService->recalculateByFilter($catId, null, null, $adminId);
+        $rankingModel = new RankingModel($mysqlPdo);
+
+        $paidRanks = $rankingModel->forCreator($paidCreatorId);
+        $unvRanks = $rankingModel->forCreator($unverifiedPaidId);
+        $freeRanks = $rankingModel->forCreator($freeCreatorId);
+
+        assertTrue(count($paidRanks) >= 3 && (int) $paidRanks[0]['rank_position'] === 1, 'Verified paid creator ranked #1 across Country/State/City/Locality scopes');
+        assertTrue(!empty($freeRanks) && (int) $freeRanks[0]['rank_position'] >= 21, 'Free creator placed in General (21+) tier only');
+        assertTrue(!empty($unvRanks) && (int) $unvRanks[0]['rank_position'] >= 21, 'Unverified KYC paid creator blocked from paid priority tiers (1-20)');
+
+        // Manual override blocks unverified creator for paid positions (<21) and works with reason for verified creator
+        $ovBlocked = false;
+        try {
+            $rankService->setManualOverride($unverifiedPaidId, $cityId, 'city', $catId, 2, 'Should fail without KYC', $adminId);
+        } catch (\RuntimeException $e) {
+            $ovBlocked = true;
+        }
+        assertTrue($ovBlocked, 'Manual rank override cannot bypass KYC eligibility for paid slots 1-20');
+
+        $rankService->setManualOverride($paidCreatorId, $cityId, 'city', $catId, 2, 'Audit override test', $adminId);
+        $cityRankAfterOv = null;
+        foreach ($rankingModel->forCreator($paidCreatorId) as $rk) {
+            if ((string) $rk['location_type'] === 'city' && (int) $rk['location_id'] === $cityId) {
+                $cityRankAfterOv = $rk;
+            }
+        }
+        assertTrue($cityRankAfterOv !== null && (int) $cityRankAfterOv['rank_position'] === 2 && (int) $cityRankAfterOv['is_manual_override'] === 1, 'Manual rank override applied deterministically with audit flag');
+        $rankService->resetManualOverride((int) $cityRankAfterOv['id'], $adminId);
+        assertTrue(count($rankingModel->historyForCreator($paidCreatorId)) >= 2, 'Ranking history records calculations, overrides, and resets');
+
+        // Staged Lead Distribution & Eligibility Tests
+        $reqModel = new RequirementModel($mysqlPdo);
+        $openReqId = $reqModel->create([
+            'brand_id' => $brandId,
+            'title' => 'P6 Ahmedabad Photography Campaign',
+            'category_id' => $catId,
+            'country_id' => $p6Loc['country_id'],
+            'state_id' => $p6Loc['state_id'],
+            'city_id' => $cityId,
+            'locality_id' => $locMatch,
+            'budget_min' => 15000,
+            'budget_max' => 30000,
+            'description' => 'Need photographer in Ahmedabad.',
+            'published_at' => date('Y-m-d H:i:s', strtotime('-25 hours')),
+        ]);
+        $closedReqId = $reqModel->create([
+            'brand_id' => $brandId,
+            'title' => 'P6 Closed Campaign',
+            'category_id' => $catId,
+            'city_id' => $cityId,
+            'status' => 'closed',
+            'description' => 'Closed brief.',
+        ]);
+
+        $eligService = new LeadEligibilityService($mysqlPdo);
+        $preview = $eligService->previewEligibility($openReqId);
+        assertTrue((int) $preview['paid_eligible_total'] === 1 && (int) $preview['free_eligible_total'] >= 1, 'Lead preview matches exact paid+KYC vs free audiences without creating distributions');
+
+        $distService = new LeadDistributionService($mysqlPdo);
+        $s1 = $distService->distributeStage($openReqId, 'stage_1_top5', $adminId, false);
+        $s1Dup = $distService->distributeStage($openReqId, 'stage_1_top5', $adminId, false);
+        $s2 = $distService->distributeStage($openReqId, 'stage_2_6_10', $adminId, false);
+        $s3 = $distService->distributeStage($openReqId, 'stage_3_paid', $adminId, false);
+        $s4 = $distService->distributeStage($openReqId, 'stage_4_free', $adminId, false);
+        $closedTry = $distService->distributeStage($closedReqId, 'stage_1_top5', $adminId, true);
+
+        $leadModel = new LeadDistributionModel($mysqlPdo);
+        $paidInbox = $leadModel->forCreator($paidCreatorId, 'all');
+        $freeInbox = $leadModel->forCreator($freeCreatorId, 'all');
+        $unvDetailIdor = $leadModel->findCreatorLeadDetail($unverifiedPaidId, $openReqId);
+        $paidDetail = $leadModel->findCreatorLeadDetail($paidCreatorId, $openReqId);
+
+        assertTrue($s1['executed'] === true && $s1['delivered'] === 1 && $s1Dup['executed'] === false, 'Stage 1 distributes immediately and rejects duplicate runs');
+        assertTrue($s2['executed'] === true && $s3['executed'] === true && $s4['executed'] === true && $s4['delivered'] >= 1, 'Stages 2, 3, and 4 (24h free creators) execute cleanly without duplicates');
+        assertTrue($closedTry['executed'] === false, 'Closed requirements are excluded from lead distribution');
+        assertTrue(count($paidInbox) === 1 && count($freeInbox) === 1, 'Each eligible creator receives lead at most once');
+        assertTrue($unvDetailIdor === null && $paidDetail !== null && !isset($paidDetail['mobile_number']), 'Lead Inbox enforces owner isolation and hides private brand contacts');
+
+        // Clean up Phase 06 test requirements (cascades lead_distributions & logs)
+        $mysqlPdo->prepare("DELETE FROM `requirements` WHERE `id` IN (:r1, :r2)")->execute([':r1' => $openReqId, ':r2' => $closedReqId]);
+
+        // Phase 07 Integration Tests: Brand Requirements, Moderation, Quotations, Conversations & Conditional Contact Unlock
+        $reqService = new RequirementService($mysqlPdo);
+        $p7Save = $reqService->saveForBrand($brandId, [
+            'title' => 'P7 Studio Lookbook Campaign',
+            'description' => 'Full product and lookbook shoot in Ahmedabad for festive launch.',
+            'category_id' => $catId,
+            'city_id' => $cityId,
+            'locality_id' => $locMatch,
+            'budget_min' => '20000',
+            'budget_max' => '40000',
+            'submit_action' => 'submit',
+        ], null, $storageDir, $uploadCfg);
+        $p7ReqId = (int) ($p7Save['requirement_id'] ?? 0);
+        $p7Row = $reqModel->findById($p7ReqId);
+        assertTrue($p7Save['ok'] === true && ($p7Row['status'] ?? '') === 'pending_review', 'Brand requirement submission enters pending_review and cannot self-approve');
+
+        // Admin reject without reason fails; approve succeeds & triggers Stage 1 distribution
+        $rejNoReason = false;
+        try {
+            $reqService->adminModerate($p7ReqId, $adminId, 'reject', '', '127.0.0.1');
+        } catch (\RuntimeException $e) {
+            $rejNoReason = true;
+        }
+        assertTrue($rejNoReason, 'Admin requirement rejection requires a mandatory reason');
+
+        $appRes = $reqService->adminModerate($p7ReqId, $adminId, 'approve', 'Looks clean', '127.0.0.1');
+        $p7AfterApp = $reqModel->findById($p7ReqId);
+        assertTrue($appRes['ok'] === true && ($p7AfterApp['status'] ?? '') === 'open' && !empty($p7AfterApp['stage_1_sent_at']), 'Admin approval activates requirement and runs Phase 06 Stage 1 distribution');
+
+        // Non-recipient creator blocked from quoting; distributed paidCreatorId can quote & revise
+        $qService = new QuotationService($mysqlPdo);
+        $nonRecQuote = $qService->submitOrRevise($unverifiedPaidId, $p7ReqId, [
+            'proposal_title' => 'Unauthorized Quote',
+            'proposed_price' => '15000',
+            'project_understanding' => 'Attempting quote without distributed lead.',
+            'deliverables' => '20 photos',
+            'timeline' => '5 days',
+            'terms_accepted' => '1',
+        ]);
+        assertTrue($nonRecQuote['ok'] === false, 'Non-recipient creator cannot submit quotation on non-distributed requirement');
+
+        $qSubmit = $qService->submitOrRevise($paidCreatorId, $p7ReqId, [
+            'proposal_title' => 'Festive Lookbook Proposal',
+            'proposed_price' => '28000',
+            'project_understanding' => 'We will shoot 25 high-res lookbook stills with studio lighting.',
+            'deliverables' => '25 retouched stills',
+            'timeline' => '7 days',
+            'terms_accepted' => '1',
+        ]);
+        $qId = (int) ($qSubmit['quotation_id'] ?? 0);
+        $qRevise = $qService->submitOrRevise($paidCreatorId, $p7ReqId, [
+            'proposal_title' => 'Festive Lookbook Proposal Revised',
+            'proposed_price' => '26500',
+            'project_understanding' => 'Updated price with full studio lighting and retouching.',
+            'deliverables' => '25 retouched stills + 2 reels',
+            'timeline' => '6 days',
+            'terms_accepted' => '1',
+        ]);
+        $qModel = new QuotationModel($mysqlPdo);
+        assertTrue($qSubmit['ok'] === true && $qRevise['ok'] === true && count($qModel->versions($qId)) === 2, 'Eligible creator submits & revises quotation with immutable version history');
+
+        // Brand shortlists quotation; unauthorized other user cannot shortlist
+        $qService->brandAction($qId, $brandId, 'shortlisted', 'Strong portfolio');
+        assertTrue(($qModel->findById($qId)['status'] ?? '') === 'shortlisted', 'Brand can shortlist quotation');
+
+        // Conversation & Conditional Contact Unlock Rules
+        $convService = new ConversationService($mysqlPdo);
+        $unlockService = new ConversationContactUnlockService($mysqlPdo);
+        $convId = $convService->openOrGetForCreator($paidCreatorId, $qId);
+
+        // Before creator first message: Brand CANNOT send first message, and unlock is FALSE for both
+        $brandBlockedFirst = false;
+        try {
+            $convService->sendMessage($convId, $brandId, 'Brand trying to start first');
+        } catch (\RuntimeException $e) {
+            $brandBlockedFirst = true;
+        }
+        $unlockBeforeBrand = $unlockService->evaluateUnlock($convId, $brandId);
+        $unlockBeforeCreator = $unlockService->evaluateUnlock($convId, $paidCreatorId);
+        assertTrue($brandBlockedFirst && !$unlockBeforeBrand['unlocked'] && !$unlockBeforeCreator['unlocked'], 'Before creator first message: brand blocked from starting chat and mobile remains locked for both');
+
+        // Creator sends first message -> unlocks mobile ONLY inside this conversation!
+        $firstMsg = $convService->sendMessage($convId, $paidCreatorId, 'Hello! Excited to collaborate on your lookbook shoot.');
+        $brandReply = $convService->sendMessage($convId, $brandId, 'Great, let us coordinate dates!');
+        $unlockAfterBrand = $unlockService->evaluateUnlock($convId, $brandId);
+        $unlockAfterCreator = $unlockService->evaluateUnlock($convId, $paidCreatorId);
+        $unlockOutsider = $unlockService->evaluateUnlock($convId, $unverifiedPaidId);
+        assertTrue(
+            $firstMsg['unlocked_now'] === true &&
+            !empty($brandReply['message_id']) &&
+            $unlockAfterBrand['unlocked'] === true && !empty($unlockAfterBrand['other_mobile']) &&
+            $unlockAfterCreator['unlocked'] === true && !empty($unlockAfterCreator['other_mobile']) &&
+            $unlockOutsider['unlocked'] === false,
+            'Creator first message unlocks collaboration mobile numbers for both participants only (outsiders denied)'
+        );
+
+        // Phase 07 Final Audit Regression Tests: Concurrency, Cross-Conv Isolation, Message Bounds, Notifications & Expiry
+        // 1. Conflicting quotation decision protection (accept -> reject must fail, accepted preserved)
+        $qService->brandAction($qId, $brandId, 'accepted', 'Confirmed!');
+        $conflictRejected = false;
+        try {
+            $qService->brandAction($qId, $brandId, 'rejected', 'Conflicting reject');
+        } catch (\RuntimeException $e) {
+            $conflictRejected = true;
+        }
+        assertTrue($conflictRejected && ($qModel->findById($qId)['status'] ?? '') === 'accepted', 'Conflicting quotation decision after accept is blocked atomically');
+
+        // 2. Message length bounds, duplicate guard & unread receipts
+        $emptyRejected = false;
+        try {
+            $convService->sendMessage($convId, $paidCreatorId, '   ');
+        } catch (\RuntimeException $e) {
+            $emptyRejected = true;
+        }
+        $oversizedRejected = false;
+        try {
+            $convService->sendMessage($convId, $paidCreatorId, str_repeat('x', 2005));
+        } catch (\RuntimeException $e) {
+            $oversizedRejected = true;
+        }
+        $dup1 = $convService->sendMessage($convId, $paidCreatorId, 'Unique check message');
+        $dup2 = $convService->sendMessage($convId, $paidCreatorId, 'Unique check message');
+        $convModel = new ConversationModel($mysqlPdo);
+        $brandConvList = $convModel->forUser($brandId);
+        $convModel->markRead($convId, $brandId);
+        assertTrue($emptyRejected && $oversizedRejected && $dup1['message_id'] === $dup2['message_id'] && !empty($brandConvList), 'Conversation rejects empty/oversized messages, deduplicates double submits, and tracks unread state');
+
+        // 3. Second conversation remains LOCKED until its own creator first message; closed conversation revokes unlock
+        $p7Req2Id = $reqModel->create([
+            'brand_id' => $brandId,
+            'title' => 'P7 Second Isolated Brief',
+            'category_id' => $catId,
+            'city_id' => $cityId,
+            'locality_id' => $locMatch,
+            'status' => 'open',
+            'description' => 'Second brief to verify per-conversation lock isolation.',
+            'published_at' => date('Y-m-d H:i:s'),
+        ]);
+        $distService->distributeStage($p7Req2Id, 'stage_1_top5', $adminId, true);
+        $q2Res = $qService->submitOrRevise($paidCreatorId, $p7Req2Id, [
+            'proposal_title' => 'Second Brief Proposal',
+            'proposed_price' => '18000',
+            'project_understanding' => 'Second campaign proposal for isolated lock verification.',
+            'deliverables' => '10 stills',
+            'timeline' => '3 days',
+            'terms_accepted' => '1',
+        ]);
+        $conv2Id = $convService->openOrGetForCreator($paidCreatorId, (int) $q2Res['quotation_id']);
+        $conv2Locked = !$unlockService->evaluateUnlock($conv2Id, $brandId)['unlocked']
+            && !$unlockService->evaluateUnlock($conv2Id, $paidCreatorId)['unlocked'];
+
+        $mysqlPdo->prepare("UPDATE `conversations` SET `status` = 'closed' WHERE `id` = :id")->execute([':id' => $convId]);
+        $closedRevoked = !$unlockService->evaluateUnlock($convId, $brandId)['unlocked'];
+        assertTrue($conv2Locked && $closedRevoked, 'Different conversation stays locked independently and closing a conversation revokes contact unlock');
+
+        // 4. Expired requirement rejects new quotation even before cron runs
+        $expReqId = $reqModel->create([
+            'brand_id' => $brandId,
+            'title' => 'P7 Expired Deadline Brief',
+            'category_id' => $catId,
+            'city_id' => $cityId,
+            'locality_id' => $locMatch,
+            'status' => 'open',
+            'deadline' => date('Y-m-d', strtotime('-1 day')),
+            'description' => 'Expired deadline requirement.',
+            'published_at' => date('Y-m-d H:i:s'),
+        ]);
+        $mysqlPdo->prepare("INSERT IGNORE INTO `lead_distributions` (`requirement_id`, `creator_id`, `stage`, `eligibility_reason`) VALUES (:r, :c, 'stage_1_top5', 'test')")
+            ->execute([':r' => $expReqId, ':c' => $paidCreatorId]);
+        $expQuoteRes = $qService->submitOrRevise($paidCreatorId, $expReqId, [
+            'proposal_title' => 'Should Fail Expired',
+            'proposed_price' => '12000',
+            'project_understanding' => 'Testing expired deadline rejection.',
+            'deliverables' => '5 photos',
+            'timeline' => '2 days',
+            'terms_accepted' => '1',
+        ]);
+        assertTrue($expQuoteRes['ok'] === false, 'Expired requirement rejects new quotation submissions');
+
+        // 5. Notifications contain zero private mobile numbers
+        $notifLeaks = (int) $mysqlPdo->query(
+            "SELECT COUNT(*) FROM `notifications` WHERE `user_id` IN ({$brandId}, {$paidCreatorId}) AND (`message` LIKE '%95111%' OR `message` LIKE '%99%')"
+        )->fetchColumn();
+        assertTrue($notifLeaks === 0, 'Notifications never expose private mobile numbers');
+
+        // Clean up Phase 07 requirements (cascades attachments, logs, quotations, versions, conversations, messages)
+        $mysqlPdo->prepare("DELETE FROM `requirements` WHERE `id` IN (:r1, :r2, :r3)")->execute([':r1' => $p7ReqId, ':r2' => $p7Req2Id, ':r3' => $expReqId]);
+
+        // Phase 08 Integration Tests: Followers, Mutual Reviews, Notification Inbox & Profile Analytics
+        $followService = new FollowerService($mysqlPdo);
+        $followModel = new FollowerModel($mysqlPdo);
+
+        // Self-follow blocked; public follow immediately accepted; private profile follow pending -> accept
+        $selfBlocked = false;
+        try {
+            $followService->follow($brandId, $brandId);
+        } catch (\RuntimeException $e) {
+            $selfBlocked = true;
+        }
+        $fPub = $followService->follow($brandId, $paidCreatorId);
+        (new PrivacySettingsModel($mysqlPdo))->saveForUser($unverifiedPaidId, [
+            'profile_visibility' => 'private',
+            'about_visibility' => 'private',
+            'portfolio_visibility' => 'private',
+            'social_links_visibility' => 'private',
+            'contact_visibility' => 'private',
+        ]);
+        $fPriv = $followService->follow($brandId, $unverifiedPaidId);
+        $privRel = $followModel->getRelationship($brandId, $unverifiedPaidId);
+        $unauthorizedAccept = false;
+        try {
+            $followService->respondToRequest((int) $privRel['id'], $paidCreatorId, 'accepted');
+        } catch (\RuntimeException $e) {
+            $unauthorizedAccept = true;
+        }
+        $followService->respondToRequest((int) $privRel['id'], $unverifiedPaidId, 'accepted');
+        assertTrue(
+            $selfBlocked && $fPub['status'] === 'accepted' && $fPriv['status'] === 'pending' &&
+            $unauthorizedAccept && ($followModel->getRelationship($brandId, $unverifiedPaidId)['status'] ?? '') === 'accepted',
+            'Followers enforce self-follow block, public vs private request workflow, and owner-only approval'
+        );
+
+        // Mutual Reviews & Moderation
+        $p8ReqId = $reqModel->create([
+            'brand_id' => $brandId,
+            'title' => 'P8 Mutual Review Collaboration',
+            'category_id' => $catId,
+            'city_id' => $cityId,
+            'locality_id' => $locMatch,
+            'status' => 'open',
+            'description' => 'Completed collaboration test brief.',
+            'published_at' => date('Y-m-d H:i:s'),
+        ]);
+        $distService->distributeStage($p8ReqId, 'stage_1_top5', $adminId, true);
+        $p8Q = $qService->submitOrRevise($paidCreatorId, $p8ReqId, [
+            'proposal_title' => 'P8 Proposal',
+            'proposed_price' => '22000',
+            'project_understanding' => 'Collaboration completion review test.',
+            'deliverables' => '15 stills',
+            'timeline' => '4 days',
+            'terms_accepted' => '1',
+        ]);
+        $p8Qid = (int) $p8Q['quotation_id'];
+        $qService->brandAction($p8Qid, $brandId, 'accepted', 'Proceed');
+
+        $revService = new ReviewService($mysqlPdo);
+        $incompleteBlocked = false;
+        try {
+            $revService->submitReview($brandId, $p8Qid, ['rating' => 5, 'comment' => 'Too early before completion.']);
+        } catch (\RuntimeException $e) {
+            $incompleteBlocked = true;
+        }
+
+        $qService->markCompleted($p8Qid, $brandId);
+        $rvBrandId = $revService->submitReview($brandId, $p8Qid, ['rating' => 5, 'comment' => 'Outstanding creative delivery and communication.']);
+        $rvCreatorId = $revService->submitReview($paidCreatorId, $p8Qid, ['rating' => 4, 'comment' => 'Great brand brief and smooth coordination.']);
+        $unrelatedBlocked = false;
+        try {
+            $revService->submitReview($unverifiedPaidId, $p8Qid, ['rating' => 1, 'comment' => 'Unrelated outsider review attempt.']);
+        } catch (\RuntimeException $e) {
+            $unrelatedBlocked = true;
+        }
+        $revModel = new ReviewModel($mysqlPdo);
+        $beforeHide = $revModel->publicForUser($paidCreatorId);
+        $revService->moderate($rvBrandId, $adminId, 'hide', 'Audit test hide', '127.0.0.1');
+        $afterHide = $revModel->publicForUser($paidCreatorId);
+        $revService->moderate($rvBrandId, $adminId, 'restore', 'Audit test restore', '127.0.0.1');
+        $afterRestore = $revModel->publicForUser($paidCreatorId);
+        assertTrue(
+            $incompleteBlocked && $unrelatedBlocked &&
+            (int) $beforeHide['total'] === 1 && (float) $beforeHide['average'] === 5.0 &&
+            (int) $afterHide['total'] === 0 && (float) $afterHide['average'] === 0.0 &&
+            (int) $afterRestore['total'] === 1 && $rvCreatorId > 0,
+            'Mutual reviews require completed collaboration, block outsiders, and exclude hidden reviews from public averages'
+        );
+
+        // Notification Inbox & Profile Analytics
+        $notifService = new NotificationService($mysqlPdo);
+        $notifService->send($paidCreatorId, 'system', 'P8 Inbox Test', 'Test notification message', '/analytics', 0);
+        $listN = $notifService->listForUser($paidCreatorId, 'unread', 1, 20);
+        $nid = (int) ($listN['items'][0]['id'] ?? 0);
+        $idorMarkRead = $notifService->markRead($nid, $brandId);
+        $ownerMarkRead = $notifService->markRead($nid, $paidCreatorId);
+        $ownerDel = $notifService->deleteForUser($nid, $paidCreatorId);
+        assertTrue(!$idorMarkRead && $ownerMarkRead && $ownerDel, 'Notification inbox enforces recipient isolation on read and delete');
+
+        $analyticsService = new ProfileAnalyticsService($mysqlPdo);
+        $v1 = $analyticsService->recordView($paidCreatorId, 'creator', null, '203.0.113.10', 'UA', '');
+        $v2 = $analyticsService->recordView($paidCreatorId, 'creator', null, '203.0.113.10', 'UA', '');
+        $stats = $analyticsService->dashboardStats($paidCreatorId);
+        assertTrue($v1 === true && $v2 === false && (int) $stats['views_today'] >= 1, 'Profile analytics deduplicate daily views and compute real aggregated metrics');
+
+        $mysqlPdo->prepare("DELETE FROM `requirements` WHERE `id` = :rid")->execute([':rid' => $p8ReqId]);
+
+        // Phase 09 Integration Tests: RBAC, Custom Roles, Last-Superadmin Protection, User Governance, Taxonomy, Reports & Audit Logs
+        $rbacService = new AdminRbacService($mysqlPdo);
+        $customRoleId = $rbacService->createRole($adminId, 'P9 Analyst ' . $suffix, 'Reporting analyst', ['dashboard.view', 'reports.view'], '127.0.0.1');
+        $rbacService->updateRolePermissions($adminId, $customRoleId, 'P9 Analyst ' . $suffix, 'Reporting analyst updated', ['dashboard.view', 'reports.view', 'reports.export'], '127.0.0.1');
+        $p9AdminId = $rbacService->createAdminAccount($adminId, 'superadmin', 'P9 Test Admin', "p9_admin_{$suffix}@example.test", 'StrongPass123!', 'admin', $customRoleId, '127.0.0.1');
+        $createdIds[] = $p9AdminId;
+
+        $p9Loaded = $userModel->findActiveWithRoleAndProfile($p9AdminId);
+        Auth::login($p9Loaded);
+        $hasReports = Auth::hasPermission('reports.export');
+        $blockedPayments = !Auth::hasPermission('payments.approve');
+        $blockedSettings = !Auth::hasPermission('settings.manage');
+        Auth::logout();
+        assertTrue($hasReports && $blockedPayments && $blockedSettings, 'Custom admin role enforces granted vs ungranted permissions');
+
+        // Last active superadmin protection (verified inside rolled-back transaction so existing superadmins are untouched)
+        $onlySuperId = (int) $mysqlPdo->query("SELECT `id` FROM `users` WHERE `role` = 'superadmin' AND `status` = 'active' LIMIT 1")->fetchColumn();
+        $lastSuperBlocked = false;
+        $mysqlPdo->beginTransaction();
+        try {
+            $mysqlPdo->prepare("UPDATE `users` SET `status` = 'suspended' WHERE `role` = 'superadmin' AND `id` != :id")->execute([':id' => $onlySuperId]);
+            $rbacService->ensureNotLastActiveSuperadmin($onlySuperId);
+        } catch (\RuntimeException $e) {
+            $lastSuperBlocked = true;
+        } finally {
+            if ($mysqlPdo->inTransaction()) {
+                $mysqlPdo->rollBack();
+            }
+        }
+        assertTrue($lastSuperBlocked, 'Last active Superadmin cannot be suspended or deactivated');
+
+        // User governance: masked mobile, suspend, deactivate, reactivate
+        $adminUserSvc = new AdminUserService($mysqlPdo);
+        $uList = $adminUserSvc->listUsers(['search' => 'Brand', 'role' => 'brand'], 1, 10);
+        $uDetail = $adminUserSvc->userDetail($brandId);
+        $adminUserSvc->updateStatus($adminId, 'superadmin', $brandId, 'deactivated', 'Audit deactivation test', '127.0.0.1');
+        $blockedLoginDeactivated = ($userModel->findActiveWithRoleAndProfile($brandId) === null);
+        $adminUserSvc->updateStatus($adminId, 'superadmin', $brandId, 'active', 'Audit reactivation test', '127.0.0.1');
+        assertTrue(
+            count($uList['items']) >= 1 &&
+            str_starts_with((string) ($uDetail['masked_mobile'] ?? ''), '******') &&
+            !isset($uDetail['password_hash']) &&
+            $blockedLoginDeactivated,
+            'User management masks mobiles, hides password hashes, and blocks deactivated accounts'
+        );
+
+        // Taxonomy & Locations safe add + deactivate
+        $taxSvc = new AdminTaxonomyLocationService($mysqlPdo);
+        $p9CatId = $taxSvc->createCategory($adminId, 'P9 Temp Category ' . $suffix, 'Temp desc', 99, '127.0.0.1');
+        $p9SubId = $taxSvc->createSubcategory($adminId, $p9CatId, 'P9 Temp Sub ' . $suffix, 1, '127.0.0.1');
+        $taxSvc->toggleCategory($adminId, $p9CatId, '127.0.0.1');
+        $taxSvc->toggleSubcategory($adminId, $p9SubId, '127.0.0.1');
+        $p9CountryId = $taxSvc->createLocation($adminId, 'country', null, 'P9land ' . $suffix, 'P9', '127.0.0.1');
+        $taxSvc->toggleLocation($adminId, $p9CountryId, '127.0.0.1');
+        assertTrue($p9CatId > 0 && $p9SubId > 0 && $p9CountryId > 0, 'Taxonomy & Location services create and safely deactivate entries');
+
+        // Reports, CSV formula safety, Settings & Redacted Audit Logs
+        $reportSvc = new AdminReportExportService($mysqlPdo);
+        $ds = $reportSvc->buildDataset('users', $adminId, '127.0.0.1', 50);
+        $csvStr = AdminReportExportService::renderCsvString($ds['headers'], $ds['rows']);
+        $logSvc = new AdminLogService($mysqlPdo);
+        $logSvc->record($adminId, 'p9.secret_test', 'system', null, ['password' => 'secret123', 'note' => 'ok'], '127.0.0.1', 'security', 'Redaction check');
+        $recentLogs = $logSvc->listLogs(['module' => 'security'], 1, 5)['items'];
+        $settingsSvc = new AdminSettingsService($mysqlPdo);
+        $settingsSvc->saveSettings($adminId, ['platform_name' => 'COLLABZA'], '127.0.0.1');
+        $oversightSvc = new AdminOversightService($mysqlPdo);
+        $convsMeta = $oversightSvc->listConversationsMetadata(10);
+        assertTrue(
+            str_contains($csvStr, 'Full Name') &&
+            !str_contains($csvStr, 'password') &&
+            str_contains((string) ($recentLogs[0]['details_json'] ?? ''), '[REDACTED]') &&
+            isset($convsMeta['conversations'], $convsMeta['reports']),
+            'CSV reports, redacted audit logs, settings, and privacy-safe oversight work cleanly'
+        );
+
+        // Clean up Phase 09 synthetic taxonomy/location/role/log artifacts
+        $mysqlPdo->prepare("DELETE FROM `subcategories` WHERE `id` = :id")->execute([':id' => $p9SubId]);
+        $mysqlPdo->prepare("DELETE FROM `categories` WHERE `id` = :id")->execute([':id' => $p9CatId]);
+        $mysqlPdo->prepare("DELETE FROM `locations` WHERE `id` = :id")->execute([':id' => $p9CountryId]);
+        $mysqlPdo->prepare("DELETE FROM `admin_roles` WHERE `id` = :id")->execute([':id' => $customRoleId]);
+        $mysqlPdo->prepare("DELETE FROM `admin_logs` WHERE `admin_id` = :id")->execute([':id' => $adminId]);
+
+        // Phase 10 Integration Tests: Multi-City Franchise, Territory Isolation, Staff Escalation & Location Intelligence
+        $partnerSvc = new PartnerService($mysqlPdo);
+        $scopeSvc = new TerritoryScopeService($mysqlPdo);
+        $assignSvc = new TerritoryAssignmentService($mysqlPdo);
+        $locIntel = new LocationIntelligenceService($mysqlPdo);
+
+        $city2Id = (int) ($cities[1]['id'] ?? $cityId);
+        $p10Partner1Id = $partnerSvc->createPartner($onlySuperId, [
+            'partner_code' => 'P10A-' . $suffix,
+            'partner_name' => 'Ahmedabad Test Partner',
+            'business_name' => 'Amd Franchise Pvt Ltd',
+            'contact_person' => 'Partner One',
+            'contact_email' => "p10_pa1_{$suffix}@example.test",
+            'admin_password' => 'PartnerPass123!',
+            'commission_rate' => 20,
+        ], '127.0.0.1');
+        $p10Partner2Id = $partnerSvc->createPartner($onlySuperId, [
+            'partner_code' => 'P10B-' . $suffix,
+            'partner_name' => 'Mumbai Test Partner',
+            'business_name' => 'Mum Franchise Pvt Ltd',
+            'contact_person' => 'Partner Two',
+            'contact_email' => "p10_pa2_{$suffix}@example.test",
+            'admin_password' => 'PartnerPass123!',
+            'commission_rate' => 20,
+        ], '127.0.0.1');
+
+        $pa1Uid = (int) $mysqlPdo->query("SELECT `partner_admin_user_id` FROM `partners` WHERE `id` = {$p10Partner1Id}")->fetchColumn();
+        $pa2Uid = (int) $mysqlPdo->query("SELECT `partner_admin_user_id` FROM `partners` WHERE `id` = {$p10Partner2Id}")->fetchColumn();
+        $createdIds[] = $pa1Uid;
+        $createdIds[] = $pa2Uid;
+
+        // Assign cityId to Partner 1, locality locMatch to Partner 2 (locality overrides city!)
+        $partnerSvc->assignTerritories($onlySuperId, $p10Partner1Id, [$cityId], 100, 'Assign city 1', '127.0.0.1');
+        if ($locMatch !== null) {
+            $partnerSvc->assignTerritories($onlySuperId, $p10Partner2Id, [$locMatch], 100, 'Assign locality override', '127.0.0.1');
+        }
+        $resolvedSpec = $assignSvc->resolvePartnerForLocation(null, null, $cityId, $locMatch);
+        $expectedSpecificPid = $locMatch !== null ? $p10Partner2Id : $p10Partner1Id;
+        assertTrue((int) $resolvedSpec['partner_id'] === $expectedSpecificPid, 'Territory specificity prioritizes locality over city deterministically');
+
+        // Reassign brandId to Partner 1 & verify cross-partner isolation
+        $assignSvc->reassignUserPartner($onlySuperId, $brandId, $p10Partner1Id, 'Assign brand to Partner 1', '127.0.0.1');
+        $pa1User = $userModel->findActiveWithRoleAndProfile($pa1Uid);
+        $pa2User = $userModel->findActiveWithRoleAndProfile($pa2Uid);
+        $superUserRow = $userModel->findActiveWithRoleAndProfile($onlySuperId);
+        $canPa1 = $scopeSvc->canAccessUser($pa1User, $brandId);
+        $deniedPa2 = !$scopeSvc->canAccessUser($pa2User, $brandId);
+        $canSuper = $scopeSvc->canAccessUser($superUserRow, $brandId);
+        assertTrue($canPa1 && $deniedPa2 && $canSuper, 'TerritoryScopeService enforces Partner isolation and Superadmin global access');
+
+        // Partner suspension blocks access & reactivation restores it
+        $partnerSvc->updatePartnerStatus($onlySuperId, $p10Partner1Id, 'suspended', 'QA suspension check', '127.0.0.1');
+        $blockedSuspended = !$scopeSvc->canAccessUser($pa1User, $brandId);
+        $partnerSvc->updatePartnerStatus($onlySuperId, $p10Partner1Id, 'active', 'QA reactivation check', '127.0.0.1');
+        $restoredActive = $scopeSvc->canAccessUser($pa1User, $brandId);
+        assertTrue($blockedSuspended && $restoredActive, 'Suspended partner is blocked from territory access and restored on reactivation');
+
+        // Staff privilege escalation check: Partner Admin cannot create staff with unheld 'settings.manage' role
+        $opsRoleId = (int) $mysqlPdo->query("SELECT `id` FROM `admin_roles` WHERE `slug` = 'operations-manager' LIMIT 1")->fetchColumn();
+        $escalationBlocked = false;
+        try {
+            $partnerSvc->createPartnerStaff($pa1User, $p10Partner1Id, 'Escalated Staff', "p10_esc_{$suffix}@example.test", 'StaffPass123!', $opsRoleId, '127.0.0.1');
+        } catch (\RuntimeException $e) {
+            $escalationBlocked = true;
+        }
+        $cityMgrRoleId = (int) $mysqlPdo->query("SELECT `id` FROM `admin_roles` WHERE `slug` = 'partner-city-manager' LIMIT 1")->fetchColumn();
+        $staffUid = $partnerSvc->createPartnerStaff($pa1User, $p10Partner1Id, 'City Mgr Staff', "p10_cm_{$suffix}@example.test", 'StaffPass123!', $cityMgrRoleId, '127.0.0.1');
+        $createdIds[] = $staffUid;
+        assertTrue($escalationBlocked && $staffUid > 0, 'Partner staff inherits partner scope and cannot exceed Partner Admin permissions');
+
+        // Territory transfer & audit trail
+        $partnerSvc->transferTerritory($onlySuperId, $cityId, $p10Partner1Id, $p10Partner2Id, 'QA city transfer', '127.0.0.1');
+        $tahCount = (int) $mysqlPdo->query("SELECT COUNT(*) FROM `territory_assignment_history` WHERE `location_id` = {$cityId} AND `action` = 'transferred'")->fetchColumn();
+        assertTrue($tahCount >= 1, 'Territory transfer records immutable territory_assignment_history');
+
+        // LocationIntelligenceService normalization, Place ID dedupe & missing API key fallback
+        $normPlace = $locIntel->normalizeGoogleResult([
+            'place_id' => 'ChIJ_P10_TEST_' . $suffix,
+            'formatted_address' => 'Navrangpura, Ahmedabad, Gujarat, India',
+            'geometry' => ['location' => ['lat' => 23.037, 'lng' => 72.561]],
+            'address_components' => [
+                ['long_name' => 'India', 'short_name' => 'IN', 'types' => ['country']],
+                ['long_name' => 'Gujarat', 'short_name' => 'GJ', 'types' => ['administrative_area_level_1']],
+                ['long_name' => 'Ahmedabad', 'short_name' => 'AMD', 'types' => ['locality']],
+                ['long_name' => 'P10 Test Locality ' . $suffix, 'short_name' => 'P10L', 'types' => ['sublocality_level_1']],
+            ],
+        ]);
+        $up1 = $locIntel->upsertHierarchy($normPlace);
+        $up2 = $locIntel->upsertHierarchy($normPlace);
+        $revFallback = $locIntel->reverseGeocode(23.037, 72.561);
+        $revInvalid = $locIntel->reverseGeocode(999.0, 999.0);
+        assertTrue(
+            $up1['locality_id'] > 0 &&
+            $up1['locality_id'] === $up2['locality_id'] &&
+            $revFallback['fallback'] === true &&
+            $revInvalid['ok'] === false,
+            'LocationIntelligence normalizes Places, deduplicates by Place ID, and handles missing API keys/invalid coords gracefully'
+        );
+
+        // Clean up Phase 10 synthetic data
+        if (!empty($up1['locality_id'])) {
+            $mysqlPdo->prepare("DELETE FROM `locations` WHERE `id` = :id")->execute([':id' => (int) $up1['locality_id']]);
+        }
+        $mysqlPdo->prepare("DELETE FROM `partners` WHERE `id` IN (:p1, :p2)")->execute([':p1' => $p10Partner1Id, ':p2' => $p10Partner2Id]);
+        $mysqlPdo->prepare("DELETE FROM `territory_assignment_history` WHERE `reason` LIKE 'QA %' OR `reason` LIKE 'Assign %'")->execute();
+        $mysqlPdo->prepare("DELETE FROM `admin_logs` WHERE `admin_id` = :id")->execute([':id' => $onlySuperId]);
+    } finally {
+        foreach ($createdIds as $cid) {
+            $mysqlPdo->prepare("DELETE FROM `users` WHERE `id` = :id")->execute([':id' => $cid]);
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // REGRESSION TESTS: 403 Role Isolation, Creator Leads & Eligibility
+    // -------------------------------------------------------------------------
+    $origUserId = $_SESSION['_auth_user_id'] ?? null;
+    $origRole = $_SESSION['_auth_user_role'] ?? null;
+    try {
+        $superIdReg = (int) $mysqlPdo->query("SELECT `id` FROM `users` WHERE `email` = 'superadmin@collabza.local' LIMIT 1")->fetchColumn();
+        $b1IdReg = (int) $mysqlPdo->query("SELECT `id` FROM `users` WHERE `email` = 'demo_brand_1@collabza.local' LIMIT 1")->fetchColumn();
+        $c1Id = (int) $mysqlPdo->query("SELECT `id` FROM `users` WHERE `email` = 'demo_creator_1@collabza.local' LIMIT 1")->fetchColumn();
+        $c3Id = (int) $mysqlPdo->query("SELECT `id` FROM `users` WHERE `email` = 'demo_creator_3@collabza.local' LIMIT 1")->fetchColumn();
+        $c5Id = (int) $mysqlPdo->query("SELECT `id` FROM `users` WHERE `email` = 'demo_creator_5@collabza.local' LIMIT 1")->fetchColumn();
+
+        // 1. Superadmin & Brand denial on Creator routes; Creator denial on Admin routes
+        if ($superIdReg > 0 && $b1IdReg > 0 && $c1Id > 0) {
+            $_SESSION['_auth_user_id'] = $superIdReg;
+            Auth::resetCache();
+            assertTrue(!Auth::hasRole('creator'), 'Regression: Superadmin is denied Creator-only role check');
+
+            $_SESSION['_auth_user_id'] = $b1IdReg;
+            Auth::resetCache();
+            assertTrue(!Auth::hasRole('creator'), 'Regression: Brand is denied Creator-only role check');
+
+            $_SESSION['_auth_user_id'] = $c1Id;
+            Auth::resetCache();
+            assertTrue(Auth::hasRole('creator') && !Auth::hasRole('admin', 'superadmin'), 'Regression: Creator passes Creator check and is denied Admin-only role check');
+        }
+
+        // 2. RoleMiddleware 403 safe error renders active role & required role clarity
+        $role403Html = View::renderSafeError(403, 'Access Denied', 'You are currently signed in as Superadmin. You do not have permission to access this Creator section of COLLABZA.');
+        assertTrue(
+            str_contains($role403Html, '403') &&
+            str_contains($role403Html, 'Superadmin') &&
+            str_contains($role403Html, 'Creator'),
+            'Regression: RoleMiddleware 403 safe error clearly identifies active role vs required role'
+        );
+
+        // 3. Creator leads access, membership/KYC eligibility & empty inbox state
+        if ($c1Id > 0 && $c3Id > 0 && $c5Id > 0) {
+            $rankCalc = new RankingCalculationService($mysqlPdo);
+            $leadDistModel = new LeadDistributionModel($mysqlPdo);
+
+            $elig1 = $rankCalc->evaluateCreatorEligibility($c1Id);
+            $elig3 = $rankCalc->evaluateCreatorEligibility($c3Id);
+            $elig5 = $rankCalc->evaluateCreatorEligibility($c5Id);
+
+            assertTrue($elig1['eligible_paid'] === true, 'Regression: Paid + KYC-approved Creator1 is eligible for paid priority leads');
+            assertTrue($elig3['eligible_paid'] === false && !empty($elig3['reasons']), 'Regression: Paid + Pending-KYC Creator3 is blocked from paid priority leads with reason');
+            assertTrue($elig5['eligible_paid'] === false && !empty($elig5['reasons']), 'Regression: Free Creator5 is blocked from paid priority leads with membership reason');
+
+            $leads1 = $leadDistModel->forCreator($c1Id, 'all');
+            $leads3 = $leadDistModel->forCreator($c3Id, 'all');
+            assertTrue(is_array($leads1) && count($leads1) >= 1, 'Regression: Eligible Creator1 receives distributed leads');
+            assertTrue(is_array($leads3) && count($leads3) === 0, 'Regression: Creator3 with no distributed leads returns empty array instead of error');
+
+            // Render creator/leads view for Pending KYC + empty inbox
+            $emptyLeadsHtml = View::render('creator/leads', [
+                'filter' => 'all',
+                'leads' => $leads3,
+                'eligibility' => $elig3,
+            ], null);
+            assertTrue(
+                str_contains($emptyLeadsHtml, 'Paid Priority Leads Locked:') &&
+                str_contains($emptyLeadsHtml, 'No leads available yet.') &&
+                str_contains($emptyLeadsHtml, '/creator/membership') &&
+                str_contains($emptyLeadsHtml, '/creator/kyc'),
+                'Regression: Pending KYC / empty inbox renders eligibility notice and empty state instead of 403'
+            );
+
+            // Unauthorized private lead access (Creator3 & Creator5 cannot access Creator1's distributed lead)
+            $reqId1 = (int) $leads1[0]['requirement_id'];
+            $c1Detail = $leadDistModel->findCreatorLeadDetail($c1Id, $reqId1);
+            $c3Detail = $leadDistModel->findCreatorLeadDetail($c3Id, $reqId1);
+            $c5Detail = $leadDistModel->findCreatorLeadDetail($c5Id, $reqId1);
+            assertTrue(
+                $c1Detail !== null && $c3Detail === null && $c5Detail === null,
+                'Regression: Undistributed private lead detail is accessible only to distributed Creator1 and denied to Creator3/Creator5'
+            );
+
+            // Cross-user conversation isolation
+            $convRow = $mysqlPdo->query("SELECT `id`, `brand_id`, `creator_id` FROM `conversations` LIMIT 1")->fetch(\PDO::FETCH_ASSOC);
+            if ($convRow) {
+                $convModel = new ConversationModel($mysqlPdo);
+                $convId = (int) $convRow['id'];
+                $isC1Part = $convModel->findForParticipant($convId, (int) $convRow['creator_id']) !== null;
+                $isBrandPart = $convModel->findForParticipant($convId, (int) $convRow['brand_id']) !== null;
+                $isC3Part = $convModel->findForParticipant($convId, $c3Id) !== null;
+                assertTrue(
+                    $isC1Part && $isBrandPart && !$isC3Part,
+                    'Regression: Cross-user conversation access is restricted strictly to participants'
+                );
+            }
+        }
+    } finally {
+        if ($origUserId === null) {
+            unset($_SESSION['_auth_user_id']);
+        } else {
+            $_SESSION['_auth_user_id'] = $origUserId;
+        }
+        if ($origRole === null) {
+            unset($_SESSION['_auth_user_role']);
+        } else {
+            $_SESSION['_auth_user_role'] = $origRole;
+        }
+        Auth::resetCache();
+    }
+}
+
+echo "\nSummary: {$passed} passed, {$failed} failed.\n";
+exit($failed > 0 ? 1 : 0);

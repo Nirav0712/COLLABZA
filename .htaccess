@@ -1,0 +1,15 @@
+# Root .htaccess for Hostinger Shared Hosting (when deployed in public_html)
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Block direct web access to internal directories and sensitive files
+    RewriteRule ^(app|config|database|storage|cron|tests|views|docs)/ - [F,L]
+    RewriteRule ^(\.env|\.env\.example|\.gitignore|composer\.json|composer\.lock)$ - [F,L]
+    RewriteRule \.(sql|md|log)$ - [F,L]
+
+    # Route all remaining non-public requests to /public
+    RewriteCond %{REQUEST_URI} !^/public/
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
+
+Options -Indexes

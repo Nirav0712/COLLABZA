@@ -1,0 +1,37 @@
+<section class="page-header">
+    <div class="container">
+        <span class="pill pill-amber">Staged Lead Marketplace</span>
+        <h1>Active Brand Requirements</h1>
+        <p>Requirements are distributed in configurable stages: Top 5 paid members receive immediate access, followed by Positions 6–10, remaining paid members, and free members after 24 hours.</p>
+    </div>
+</section>
+
+<section class="section">
+    <div class="container">
+        <div class="grid-3">
+            <?php foreach ($requirements as $req): ?>
+                <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;gap:16px;">
+                    <div>
+                        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;">
+                            <span class="pill pill-indigo"><?= e($req['categoryLabel']) ?></span>
+                            <span class="pill pill-amber"><?= e($req['stageLabel']) ?></span>
+                        </div>
+                        <h3><?= e($req['title']) ?></h3>
+                        <p class="muted" style="margin-bottom:12px;">
+                            Posted by <strong><?= e($req['brand']) ?></strong> &middot; <?= e($req['locality']) ?>, <?= e($req['city']) ?>
+                        </p>
+                        <div style="font-size:0.88rem;color:var(--text-secondary);display:flex;flex-direction:column;gap:4px;">
+                            <span>Budget: <strong><?= e($req['budget']) ?></strong></span>
+                            <span>Creators Needed: <strong><?= (int) $req['creatorsNeeded'] ?></strong> &middot; Timeline: <strong><?= e($req['deadline']) ?></strong></span>
+                        </div>
+                    </div>
+
+                    <div style="padding-top:12px;border-top:1px solid var(--border-light);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
+                        <span style="font-size:0.8rem;color:var(--text-muted);">Creator sends first message</span>
+                        <a href="<?= url('/register?role=creator') ?>" class="btn btn-sm btn-primary">Submit Quotation</a>
+                    </div>
+                </div>
+            <?php endforeach; ?>
+        </div>
+    </div>
+</section>
