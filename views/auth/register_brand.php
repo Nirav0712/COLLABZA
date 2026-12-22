@@ -106,7 +106,7 @@
                 </div>
 
                 <div style="margin-top:22px;">
-                    <button type="submit" class="btn btn-dark btn-lg" style="width:100%;" data-loading-text="Creating Brand Account...">Create Brand Account</button>
+                    <button type="submit" class="btn btn-primary btn-lg" style="width:100%;" data-loading-text="Creating Brand Account...">Create Brand Account</button>
                 </div>
             </form>
 

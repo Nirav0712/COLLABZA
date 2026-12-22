@@ -77,7 +77,8 @@ final class View
         .code{font-family:'Poppins',sans-serif;font-size:48px;font-weight:800;background:linear-gradient(90deg,#FF3B5C,#FF7A1A,#FFD52A,#35D05A,#18C7D9,#2867E8,#8A35D6);-webkit-background-clip:text;background-clip:text;color:transparent;margin:0 0 8px;}
         h1{font-family:'Poppins',sans-serif;font-size:20px;margin:0 0 10px;}
         p{color:#6D6875;margin:0 0 20px;line-height:1.5;}
-        a{display:inline-block;background:linear-gradient(135deg,#2867E8,#8A35D6);color:#FFFFFF;text-decoration:none;padding:10px 18px;border-radius:10px;font-weight:600;font-size:14px;}
+        a{display:inline-block;background:linear-gradient(90deg,#FF3B5C 0%,#FF7A1A 16.6%,#FFD52A 33.3%,#35D05A 50%,#18C7D9 66.6%,#2867E8 83.3%,#8A35D6 100%);color:#FFFFFF;text-decoration:none;padding:11px 22px;border-radius:10px;font-weight:600;font-size:14px;box-shadow:0 4px 14px rgba(23,21,27,.14);text-shadow:0 1px 2px rgba(23,21,27,.28);transition:all 0.25s ease;}
+        a:hover{filter:brightness(1.08);transform:translateY(-1px);}
         @media (prefers-color-scheme:dark){body{background:#17151B;color:#FFFFFF;}.card{background:#24212A;border-color:#353040;}p{color:#B8B2C0;}}
     </style>
 </head>
