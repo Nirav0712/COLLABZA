@@ -23,11 +23,13 @@ use App\Core\Auth;
         <div class="container dashboard-shell">
             <aside class="dashboard-sidebar" aria-label="Account Navigation">
                 <?php
+                $user = (isset($user) && is_array($user) && $user !== []) ? $user : (auth_user() ?? []);
+                $profile = (isset($profile) && is_array($profile)) ? $profile : [];
                 $role = (string) ($user['role'] ?? 'creator');
-                $displayName = (string) ($profile['display_name'] ?? ($user['full_name'] ?? 'Member'));
-                $username = (string) ($profile['username'] ?? '');
+                $displayName = (string) ($profile['display_name'] ?? ($user['display_name'] ?? ($user['full_name'] ?? 'Member')));
+                $username = (string) ($profile['username'] ?? ($user['username'] ?? ''));
                 $initials = strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $displayName) ?: 'CZ', 0, 2));
-                $avatar = (string) ($profile['avatar_path'] ?? '');
+                $avatar = (string) ($profile['avatar_path'] ?? ($user['avatar_path'] ?? ''));
                 ?>
                 <div class="sidebar-user">
                     <?php if ($avatar !== ''): ?>

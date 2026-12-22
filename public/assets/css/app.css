@@ -133,6 +133,11 @@ body:has(.dashboard-shell) .site-header .container {
     justify-content: center;
     cursor: pointer;
     color: var(--text-primary);
+    touch-action: manipulation;
+}
+
+.nav-toggle svg {
+    pointer-events: none;
 }
 
 .mobile-drawer {
@@ -144,6 +149,12 @@ body:has(.dashboard-shell) .site-header .container {
 
 .mobile-drawer.is-open {
     display: block;
+}
+
+@media (min-width: 769px) {
+    .mobile-drawer.is-open {
+        display: none;
+    }
 }
 
 .mobile-drawer-links {
