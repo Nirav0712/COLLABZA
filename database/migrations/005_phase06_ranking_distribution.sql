@@ -32,7 +32,9 @@ ON DUPLICATE KEY UPDATE `name` = VALUES(`name`), `position_min` = VALUES(`positi
 
 -- 2. Extend ranking_allocations for deterministic scoring, overrides & optional free general listing
 ALTER TABLE `ranking_allocations`
-    DROP FOREIGN KEY `fk_ranking_membership`;
+    DROP FOREIGN KEY `fk_ranking_membership`,
+    DROP FOREIGN KEY `fk_ranking_location`,
+    DROP FOREIGN KEY `fk_ranking_category`;
 
 ALTER TABLE `ranking_allocations`
     MODIFY COLUMN `membership_id` BIGINT UNSIGNED DEFAULT NULL,
@@ -42,16 +44,25 @@ ALTER TABLE `ranking_allocations`
     ADD COLUMN `override_reason` VARCHAR(255) DEFAULT NULL AFTER `is_manual_override`,
     ADD COLUMN `previous_rank` INT UNSIGNED DEFAULT NULL AFTER `override_reason`,
     ADD COLUMN `calculated_at` DATETIME DEFAULT NULL AFTER `previous_rank`,
-    ADD COLUMN `active_slot_key` VARCHAR(120) AS (
-        CASE WHEN `is_active` = 1
-            THEN CONCAT(`location_id`, ':', `location_type`, ':', COALESCE(`category_id`, 0), ':', `rank_position`)
-            ELSE NULL
-        END
-    ) STORED AFTER `calculated_at`,
+    ADD COLUMN `active_slot_key` VARCHAR(120) DEFAULT NULL AFTER `calculated_at`,
     ADD UNIQUE KEY `uq_ranking_active_slot` (`active_slot_key`),
     ADD KEY `idx_ranking_tier` (`tier_id`, `is_active`),
     ADD CONSTRAINT `fk_ranking_membership` FOREIGN KEY (`membership_id`) REFERENCES `memberships` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
+    ADD CONSTRAINT `fk_ranking_location` FOREIGN KEY (`location_id`) REFERENCES `locations` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT,
+    ADD CONSTRAINT `fk_ranking_category` FOREIGN KEY (`category_id`) REFERENCES `categories` (`id`) ON DELETE SET NULL ON UPDATE RESTRICT,
     ADD CONSTRAINT `fk_ranking_tier` FOREIGN KEY (`tier_id`) REFERENCES `ranking_tiers` (`id`) ON DELETE SET NULL ON UPDATE CASCADE;
+
+DROP TRIGGER IF EXISTS `trg_ranking_allocations_bi_slot`;
+CREATE TRIGGER `trg_ranking_allocations_bi_slot` BEFORE INSERT ON `ranking_allocations`
+FOR EACH ROW SET NEW.`active_slot_key` = CASE WHEN NEW.`is_active` = 1 THEN CONCAT(NEW.`location_id`, ':', NEW.`location_type`, ':', COALESCE(NEW.`category_id`, 0), ':', NEW.`rank_position`) ELSE NULL END;
+
+DROP TRIGGER IF EXISTS `trg_ranking_allocations_bu_slot`;
+CREATE TRIGGER `trg_ranking_allocations_bu_slot` BEFORE UPDATE ON `ranking_allocations`
+FOR EACH ROW SET NEW.`active_slot_key` = CASE WHEN NEW.`is_active` = 1 THEN CONCAT(NEW.`location_id`, ':', NEW.`location_type`, ':', COALESCE(NEW.`category_id`, 0), ':', NEW.`rank_position`) ELSE NULL END;
+
+DROP TRIGGER IF EXISTS `trg_categories_bd_ranking_slot`;
+CREATE TRIGGER `trg_categories_bd_ranking_slot` BEFORE DELETE ON `categories`
+FOR EACH ROW UPDATE `ranking_allocations` SET `category_id` = NULL WHERE `category_id` = OLD.`id`;
 
 -- 3. Ranking History Audit Table
 CREATE TABLE IF NOT EXISTS `ranking_history` (

@@ -125,7 +125,6 @@ DROP TABLE IF EXISTS `conversations`;
 CREATE TABLE `conversations` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
   `requirement_id` bigint(20) unsigned DEFAULT NULL,
-  `requirement_key` bigint(20) unsigned GENERATED ALWAYS AS (coalesce(`requirement_id`,0)) STORED,
   `quotation_id` bigint(20) unsigned DEFAULT NULL,
   `brand_id` bigint(20) unsigned NOT NULL,
   `creator_id` bigint(20) unsigned NOT NULL,
@@ -137,7 +136,7 @@ CREATE TABLE `conversations` (
   `created_at` datetime NOT NULL DEFAULT current_timestamp(),
   `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uq_conversations_req_pair` (`requirement_key`,`brand_id`,`creator_id`),
+  UNIQUE KEY `uq_conversations_req_pair` (`requirement_id`,`brand_id`,`creator_id`),
   KEY `idx_conversations_brand` (`brand_id`,`last_message_at`),
   KEY `idx_conversations_creator` (`creator_id`,`last_message_at`),
   KEY `fk_conversations_requirement` (`requirement_id`),
@@ -259,7 +258,7 @@ DROP TABLE IF EXISTS `locations`;
 CREATE TABLE `locations` (
   `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
   `parent_id` int(10) unsigned DEFAULT NULL,
-  `parent_key` int(10) unsigned GENERATED ALWAYS AS (coalesce(`parent_id`,0)) STORED,
+  `parent_key` int(10) unsigned NOT NULL DEFAULT 0,
   `type` enum('country','state','district','city','area','locality','sub_locality') NOT NULL,
   `name` varchar(120) NOT NULL,
   `slug` varchar(140) NOT NULL,
@@ -278,7 +277,7 @@ CREATE TABLE `locations` (
   KEY `idx_locations_type_parent_active` (`type`,`parent_id`,`is_active`),
   KEY `idx_locations_slug` (`slug`),
   KEY `fk_locations_parent` (`parent_id`),
-  CONSTRAINT `fk_locations_parent` FOREIGN KEY (`parent_id`) REFERENCES `locations` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+  CONSTRAINT `fk_locations_parent` FOREIGN KEY (`parent_id`) REFERENCES `locations` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT
 ) ENGINE=InnoDB AUTO_INCREMENT=22 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -925,7 +924,7 @@ CREATE TABLE `ranking_allocations` (
   `override_reason` varchar(255) DEFAULT NULL,
   `previous_rank` int(10) unsigned DEFAULT NULL,
   `calculated_at` datetime DEFAULT NULL,
-  `active_slot_key` varchar(120) GENERATED ALWAYS AS (case when `is_active` = 1 then concat(`location_id`,':',`location_type`,':',coalesce(`category_id`,0),':',`rank_position`) else NULL end) STORED,
+  `active_slot_key` varchar(120) DEFAULT NULL,
   `assigned_by` bigint(20) unsigned DEFAULT NULL,
   `created_at` datetime NOT NULL DEFAULT current_timestamp(),
   `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
@@ -938,8 +937,8 @@ CREATE TABLE `ranking_allocations` (
   KEY `idx_ranking_tier` (`tier_id`,`is_active`),
   KEY `fk_ranking_membership` (`membership_id`),
   CONSTRAINT `fk_ranking_assigned_by` FOREIGN KEY (`assigned_by`) REFERENCES `users` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
-  CONSTRAINT `fk_ranking_category` FOREIGN KEY (`category_id`) REFERENCES `categories` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
-  CONSTRAINT `fk_ranking_location` FOREIGN KEY (`location_id`) REFERENCES `locations` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_ranking_category` FOREIGN KEY (`category_id`) REFERENCES `categories` (`id`) ON DELETE SET NULL ON UPDATE RESTRICT,
+  CONSTRAINT `fk_ranking_location` FOREIGN KEY (`location_id`) REFERENCES `locations` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT,
   CONSTRAINT `fk_ranking_membership` FOREIGN KEY (`membership_id`) REFERENCES `memberships` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_ranking_tier` FOREIGN KEY (`tier_id`) REFERENCES `ranking_tiers` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_ranking_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
@@ -1178,7 +1177,6 @@ DROP TABLE IF EXISTS `reviews`;
 CREATE TABLE `reviews` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
   `requirement_id` bigint(20) unsigned DEFAULT NULL,
-  `requirement_key` bigint(20) unsigned GENERATED ALWAYS AS (coalesce(`requirement_id`,0)) STORED,
   `quotation_id` bigint(20) unsigned DEFAULT NULL,
   `reviewer_id` bigint(20) unsigned NOT NULL,
   `reviewee_id` bigint(20) unsigned NOT NULL,
@@ -1196,7 +1194,7 @@ CREATE TABLE `reviews` (
   `created_at` datetime NOT NULL DEFAULT current_timestamp(),
   `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uq_reviews_req_pair` (`requirement_key`,`reviewer_id`,`reviewee_id`),
+  UNIQUE KEY `uq_reviews_req_pair` (`requirement_id`,`reviewer_id`,`reviewee_id`),
   KEY `idx_reviews_reviewee_status` (`reviewee_id`,`status`,`created_at`),
   KEY `fk_reviews_requirement` (`requirement_id`),
   KEY `fk_reviews_reviewer` (`reviewer_id`),
@@ -1358,6 +1356,29 @@ CREATE TABLE `verifications` (
   CONSTRAINT `fk_verifications_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB AUTO_INCREMENT=35 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- MariaDB 12.3+ compatible triggers replacing #1901 generated columns
+--
+DROP TRIGGER IF EXISTS `trg_locations_bi_parent_key`;
+CREATE TRIGGER `trg_locations_bi_parent_key` BEFORE INSERT ON `locations`
+FOR EACH ROW SET NEW.`parent_key` = COALESCE(NEW.`parent_id`, 0);
+
+DROP TRIGGER IF EXISTS `trg_locations_bu_parent_key`;
+CREATE TRIGGER `trg_locations_bu_parent_key` BEFORE UPDATE ON `locations`
+FOR EACH ROW SET NEW.`parent_key` = COALESCE(NEW.`parent_id`, 0);
+
+DROP TRIGGER IF EXISTS `trg_ranking_allocations_bi_slot`;
+CREATE TRIGGER `trg_ranking_allocations_bi_slot` BEFORE INSERT ON `ranking_allocations`
+FOR EACH ROW SET NEW.`active_slot_key` = CASE WHEN NEW.`is_active` = 1 THEN CONCAT(NEW.`location_id`, ':', NEW.`location_type`, ':', COALESCE(NEW.`category_id`, 0), ':', NEW.`rank_position`) ELSE NULL END;
+
+DROP TRIGGER IF EXISTS `trg_ranking_allocations_bu_slot`;
+CREATE TRIGGER `trg_ranking_allocations_bu_slot` BEFORE UPDATE ON `ranking_allocations`
+FOR EACH ROW SET NEW.`active_slot_key` = CASE WHEN NEW.`is_active` = 1 THEN CONCAT(NEW.`location_id`, ':', NEW.`location_type`, ':', COALESCE(NEW.`category_id`, 0), ':', NEW.`rank_position`) ELSE NULL END;
+
+DROP TRIGGER IF EXISTS `trg_categories_bd_ranking_slot`;
+CREATE TRIGGER `trg_categories_bd_ranking_slot` BEFORE DELETE ON `categories`
+FOR EACH ROW UPDATE `ranking_allocations` SET `category_id` = NULL WHERE `category_id` = OLD.`id`;
 
 --
 -- Dumping routines for database 'collabza'

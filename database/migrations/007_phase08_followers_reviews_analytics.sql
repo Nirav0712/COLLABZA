@@ -17,7 +17,7 @@ ALTER TABLE `quotations`
 
 -- 3. Extend reviews with sub-ratings, quotation link, and moderation reason
 ALTER TABLE `reviews`
-    ADD COLUMN `quotation_id` BIGINT UNSIGNED DEFAULT NULL AFTER `requirement_key`,
+    ADD COLUMN `quotation_id` BIGINT UNSIGNED DEFAULT NULL AFTER `requirement_id`,
     ADD COLUMN `communication_rating` TINYINT UNSIGNED NOT NULL DEFAULT 5 AFTER `rating`,
     ADD COLUMN `professionalism_rating` TINYINT UNSIGNED NOT NULL DEFAULT 5 AFTER `communication_rating`,
     ADD COLUMN `quality_rating` TINYINT UNSIGNED NOT NULL DEFAULT 5 AFTER `professionalism_rating`,

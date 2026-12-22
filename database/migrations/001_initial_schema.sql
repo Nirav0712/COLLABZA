@@ -81,7 +81,7 @@ CREATE TABLE IF NOT EXISTS `subcategories` (
 CREATE TABLE IF NOT EXISTS `locations` (
     `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
     `parent_id` INT UNSIGNED DEFAULT NULL,
-    `parent_key` INT UNSIGNED AS (COALESCE(`parent_id`, 0)) STORED,
+    `parent_key` INT UNSIGNED NOT NULL DEFAULT 0,
     `type` ENUM('country', 'state', 'city', 'locality') NOT NULL,
     `name` VARCHAR(120) NOT NULL,
     `slug` VARCHAR(140) NOT NULL,
@@ -93,7 +93,7 @@ CREATE TABLE IF NOT EXISTS `locations` (
     UNIQUE KEY `uq_locations_parent_type_slug` (`parent_key`, `type`, `slug`),
     KEY `idx_locations_type_parent_active` (`type`, `parent_id`, `is_active`),
     KEY `idx_locations_slug` (`slug`),
-    CONSTRAINT `fk_locations_parent` FOREIGN KEY (`parent_id`) REFERENCES `locations` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+    CONSTRAINT `fk_locations_parent` FOREIGN KEY (`parent_id`) REFERENCES `locations` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `profiles` (
@@ -247,8 +247,8 @@ CREATE TABLE IF NOT EXISTS `ranking_allocations` (
     KEY `idx_ranking_user` (`user_id`, `is_active`, `expires_at`),
     CONSTRAINT `fk_ranking_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
     CONSTRAINT `fk_ranking_membership` FOREIGN KEY (`membership_id`) REFERENCES `memberships` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
-    CONSTRAINT `fk_ranking_location` FOREIGN KEY (`location_id`) REFERENCES `locations` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
-    CONSTRAINT `fk_ranking_category` FOREIGN KEY (`category_id`) REFERENCES `categories` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
+    CONSTRAINT `fk_ranking_location` FOREIGN KEY (`location_id`) REFERENCES `locations` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT,
+    CONSTRAINT `fk_ranking_category` FOREIGN KEY (`category_id`) REFERENCES `categories` (`id`) ON DELETE SET NULL ON UPDATE RESTRICT,
     CONSTRAINT `fk_ranking_assigned_by` FOREIGN KEY (`assigned_by`) REFERENCES `users` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -357,7 +357,6 @@ CREATE TABLE IF NOT EXISTS `quotations` (
 CREATE TABLE IF NOT EXISTS `conversations` (
     `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     `requirement_id` BIGINT UNSIGNED DEFAULT NULL,
-    `requirement_key` BIGINT UNSIGNED AS (COALESCE(`requirement_id`, 0)) STORED,
     `quotation_id` BIGINT UNSIGNED DEFAULT NULL,
     `brand_id` BIGINT UNSIGNED NOT NULL,
     `creator_id` BIGINT UNSIGNED NOT NULL,
@@ -369,7 +368,7 @@ CREATE TABLE IF NOT EXISTS `conversations` (
     `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
-    UNIQUE KEY `uq_conversations_req_pair` (`requirement_key`, `brand_id`, `creator_id`),
+    UNIQUE KEY `uq_conversations_req_pair` (`requirement_id`, `brand_id`, `creator_id`),
     KEY `idx_conversations_brand` (`brand_id`, `last_message_at`),
     KEY `idx_conversations_creator` (`creator_id`, `last_message_at`),
     CONSTRAINT `fk_conversations_requirement` FOREIGN KEY (`requirement_id`) REFERENCES `requirements` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
@@ -417,7 +416,6 @@ CREATE TABLE IF NOT EXISTS `conversation_reports` (
 CREATE TABLE IF NOT EXISTS `reviews` (
     `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     `requirement_id` BIGINT UNSIGNED DEFAULT NULL,
-    `requirement_key` BIGINT UNSIGNED AS (COALESCE(`requirement_id`, 0)) STORED,
     `reviewer_id` BIGINT UNSIGNED NOT NULL,
     `reviewee_id` BIGINT UNSIGNED NOT NULL,
     `rating` TINYINT UNSIGNED NOT NULL,
@@ -429,7 +427,7 @@ CREATE TABLE IF NOT EXISTS `reviews` (
     `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
-    UNIQUE KEY `uq_reviews_req_pair` (`requirement_key`, `reviewer_id`, `reviewee_id`),
+    UNIQUE KEY `uq_reviews_req_pair` (`requirement_id`, `reviewer_id`, `reviewee_id`),
     KEY `idx_reviews_reviewee_status` (`reviewee_id`, `status`, `created_at`),
     CONSTRAINT `fk_reviews_requirement` FOREIGN KEY (`requirement_id`) REFERENCES `requirements` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
     CONSTRAINT `fk_reviews_reviewer` FOREIGN KEY (`reviewer_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
@@ -526,3 +524,11 @@ CREATE TABLE IF NOT EXISTS `rate_limits` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 SET FOREIGN_KEY_CHECKS = 1;
+
+DROP TRIGGER IF EXISTS `trg_locations_bi_parent_key`;
+CREATE TRIGGER `trg_locations_bi_parent_key` BEFORE INSERT ON `locations`
+FOR EACH ROW SET NEW.`parent_key` = COALESCE(NEW.`parent_id`, 0);
+
+DROP TRIGGER IF EXISTS `trg_locations_bu_parent_key`;
+CREATE TRIGGER `trg_locations_bu_parent_key` BEFORE UPDATE ON `locations`
+FOR EACH ROW SET NEW.`parent_key` = COALESCE(NEW.`parent_id`, 0);
