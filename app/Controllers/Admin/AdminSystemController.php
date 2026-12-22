@@ -50,7 +50,7 @@ final class AdminSystemController
             Session::flash('success', 'Category added successfully.');
         } catch (\Throwable $e) {
             Session::flashInput($request->all());
-            Session::flash('error', $e instanceof RuntimeException ? $e->getMessage() : 'Unable to save category. Please check inputs.');
+            Session::flash('error', $this->safeCategoryError($e, 'Unable to save category. Please check inputs.'));
         }
         Response::redirect('/admin/categories');
     }
@@ -70,7 +70,7 @@ final class AdminSystemController
             );
             Session::flash('success', 'Category updated successfully.');
         } catch (\Throwable $e) {
-            Session::flash('error', $e instanceof RuntimeException ? $e->getMessage() : 'Unable to update category.');
+            Session::flash('error', $this->safeCategoryError($e, 'Unable to update category.'));
         }
         Response::redirect('/admin/categories');
     }
@@ -80,8 +80,8 @@ final class AdminSystemController
         try {
             (new AdminTaxonomyLocationService(Bootstrap::db()))->toggleCategory((int) Auth::id(), (int) ($params['id'] ?? 0), $request->ip());
             Session::flash('success', 'Category status updated.');
-        } catch (RuntimeException $e) {
-            Session::flash('error', $e->getMessage());
+        } catch (\Throwable $e) {
+            Session::flash('error', $this->safeCategoryError($e, 'Unable to update category status.'));
         }
         Response::redirect('/admin/categories');
     }
@@ -92,7 +92,7 @@ final class AdminSystemController
             (new AdminTaxonomyLocationService(Bootstrap::db()))->deleteCategory((int) Auth::id(), (int) ($params['id'] ?? 0), $request->ip());
             Session::flash('success', 'Unused category permanently deleted.');
         } catch (\Throwable $e) {
-            Session::flash('error', $e instanceof RuntimeException ? $e->getMessage() : 'Unable to delete category.');
+            Session::flash('error', $this->safeCategoryError($e, 'Unable to delete category. Please deactivate it instead or contact support if a database trigger error persists.'));
         }
         Response::redirect('/admin/categories');
     }
@@ -113,7 +113,7 @@ final class AdminSystemController
             Session::flash('success', 'Subcategory added successfully.');
         } catch (\Throwable $e) {
             Session::flashInput($request->all());
-            Session::flash('error', $e instanceof RuntimeException ? $e->getMessage() : 'Unable to save subcategory.');
+            Session::flash('error', $this->safeCategoryError($e, 'Unable to save subcategory.'));
         }
         Response::redirect('/admin/categories');
     }
@@ -133,7 +133,7 @@ final class AdminSystemController
             );
             Session::flash('success', 'Subcategory updated successfully.');
         } catch (\Throwable $e) {
-            Session::flash('error', $e instanceof RuntimeException ? $e->getMessage() : 'Unable to update subcategory.');
+            Session::flash('error', $this->safeCategoryError($e, 'Unable to update subcategory.'));
         }
         Response::redirect('/admin/categories');
     }
@@ -143,8 +143,8 @@ final class AdminSystemController
         try {
             (new AdminTaxonomyLocationService(Bootstrap::db()))->toggleSubcategory((int) Auth::id(), (int) ($params['id'] ?? 0), $request->ip());
             Session::flash('success', 'Subcategory status updated.');
-        } catch (RuntimeException $e) {
-            Session::flash('error', $e->getMessage());
+        } catch (\Throwable $e) {
+            Session::flash('error', $this->safeCategoryError($e, 'Unable to update subcategory status.'));
         }
         Response::redirect('/admin/categories');
     }
@@ -155,9 +155,18 @@ final class AdminSystemController
             (new AdminTaxonomyLocationService(Bootstrap::db()))->deleteSubcategory((int) Auth::id(), (int) ($params['id'] ?? 0), $request->ip());
             Session::flash('success', 'Unused subcategory permanently deleted.');
         } catch (\Throwable $e) {
-            Session::flash('error', $e instanceof RuntimeException ? $e->getMessage() : 'Unable to delete subcategory.');
+            Session::flash('error', $this->safeCategoryError($e, 'Unable to delete subcategory.'));
         }
         Response::redirect('/admin/categories');
+    }
+
+    private function safeCategoryError(\Throwable $e, string $fallback): string
+    {
+        if ($e instanceof RuntimeException && !($e instanceof \PDOException)) {
+            return $e->getMessage();
+        }
+        error_log('[COLLABZA Category Error] ' . $e->getMessage());
+        return $fallback;
     }
 
     public function locations(Request $request): void
