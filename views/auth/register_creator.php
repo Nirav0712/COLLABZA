@@ -14,19 +14,19 @@
                 <div class="form-grid">
                     <div class="form-group">
                         <label class="form-label" for="creatorFullName">Full Legal Name <span class="req">*</span></label>
-                        <input id="creatorFullName" type="text" name="full_name" class="form-control <?= isset($errors['full_name']) ? 'is-invalid' : '' ?>" value="<?= old('full_name') ?>" placeholder="Aarav Kapoor" required>
+                        <input id="creatorFullName" type="text" name="full_name" class="form-control <?= isset($errors['full_name']) ? 'is-invalid' : '' ?>" value="<?= old('full_name') ?>" placeholder="Your Full Name" required>
                         <?= field_error($errors, 'full_name') ?>
                     </div>
 
                     <div class="form-group">
                         <label class="form-label" for="creatorDisplayName">Professional Display Name <span class="req">*</span></label>
-                        <input id="creatorDisplayName" type="text" name="display_name" class="form-control <?= isset($errors['display_name']) ? 'is-invalid' : '' ?>" value="<?= old('display_name') ?>" placeholder="Aarav Visuals" required>
+                        <input id="creatorDisplayName" type="text" name="display_name" class="form-control <?= isset($errors['display_name']) ? 'is-invalid' : '' ?>" value="<?= old('display_name') ?>" placeholder="Your Studio or Brand Name" required>
                         <?= field_error($errors, 'display_name') ?>
                     </div>
 
                     <div class="form-group">
                         <label class="form-label" for="creatorEmail">Email Address <span class="req">*</span></label>
-                        <input id="creatorEmail" type="email" name="email" class="form-control <?= isset($errors['email']) ? 'is-invalid' : '' ?>" value="<?= old('email') ?>" placeholder="aarav@studio.in" required>
+                        <input id="creatorEmail" type="email" name="email" class="form-control <?= isset($errors['email']) ? 'is-invalid' : '' ?>" value="<?= old('email') ?>" placeholder="creator@example.com" required>
                         <?= field_error($errors, 'email') ?>
                     </div>
 

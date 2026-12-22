@@ -8,30 +8,38 @@
 
 <section class="section">
     <div class="container">
-        <div class="grid-3">
-            <?php foreach ($requirements as $req): ?>
-                <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;gap:16px;">
-                    <div>
-                        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;">
-                            <span class="pill pill-indigo"><?= e($req['categoryLabel']) ?></span>
-                            <span class="pill pill-amber"><?= e($req['stageLabel']) ?></span>
+        <?php if ($requirements === []): ?>
+            <div class="empty-state">
+                <h2 style="margin:0 0 10px;font-size:1.5rem;">No Active Brand Requirements Yet</h2>
+                <p class="muted" style="margin:0 auto 20px;max-width:480px;">Brands register for free and publish creative requirements verified by our moderation team.</p>
+                <a href="<?= url('/register/brand') ?>" class="btn btn-primary btn-lg">Post a Requirement Free</a>
+            </div>
+        <?php else: ?>
+            <div class="grid-3">
+                <?php foreach ($requirements as $req): ?>
+                    <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;gap:16px;">
+                        <div>
+                            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;">
+                                <span class="pill pill-indigo"><?= e($req['categoryLabel']) ?></span>
+                                <span class="pill pill-amber"><?= e($req['stageLabel']) ?></span>
+                            </div>
+                            <h3><?= e($req['title']) ?></h3>
+                            <p class="muted" style="margin-bottom:12px;">
+                                Posted by <strong><?= e($req['brand']) ?></strong> &middot; <?= e(trim(($req['locality'] !== '' ? $req['locality'] . ', ' : '') . $req['city'])) ?>
+                            </p>
+                            <div style="font-size:0.88rem;color:var(--text-secondary);display:flex;flex-direction:column;gap:4px;">
+                                <span>Budget: <strong><?= e($req['budget']) ?></strong></span>
+                                <span>Creators Needed: <strong><?= (int) $req['creatorsNeeded'] ?></strong> &middot; Deadline: <strong><?= e($req['deadline']) ?></strong></span>
+                            </div>
                         </div>
-                        <h3><?= e($req['title']) ?></h3>
-                        <p class="muted" style="margin-bottom:12px;">
-                            Posted by <strong><?= e($req['brand']) ?></strong> &middot; <?= e($req['locality']) ?>, <?= e($req['city']) ?>
-                        </p>
-                        <div style="font-size:0.88rem;color:var(--text-secondary);display:flex;flex-direction:column;gap:4px;">
-                            <span>Budget: <strong><?= e($req['budget']) ?></strong></span>
-                            <span>Creators Needed: <strong><?= (int) $req['creatorsNeeded'] ?></strong> &middot; Timeline: <strong><?= e($req['deadline']) ?></strong></span>
-                        </div>
-                    </div>
 
-                    <div style="padding-top:12px;border-top:1px solid var(--border-light);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
-                        <span style="font-size:0.8rem;color:var(--text-muted);">Creator sends first message</span>
-                        <a href="<?= url('/register?role=creator') ?>" class="btn btn-sm btn-primary">Submit Quotation</a>
+                        <div style="padding-top:12px;border-top:1px solid var(--border-light);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
+                            <span style="font-size:0.8rem;color:var(--text-muted);">Creator sends first message</span>
+                            <a href="<?= url('/register/creator') ?>" class="btn btn-sm btn-primary">Submit Quotation</a>
+                        </div>
                     </div>
-                </div>
-            <?php endforeach; ?>
-        </div>
+                <?php endforeach; ?>
+            </div>
+        <?php endif; ?>
     </div>
 </section>

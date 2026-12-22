@@ -44,48 +44,56 @@
                 <span class="pill pill-verified">KYC Verified Only</span>
             </div>
 
-            <?php foreach (array_slice($featuredCreators, 0, 3) as $creator): ?>
-                <div class="mini-creator-row">
-                    <div style="display:flex;align-items:center;gap:12px;">
-                        <div class="avatar-circle"><?= e($creator['initials']) ?></div>
-                        <div>
-                            <div style="font-weight:700;font-size:0.95rem;">
-                                <?= e($creator['name']) ?>
-                                <?php if ($creator['verified']): ?>
-                                    <span class="pill pill-verified" style="padding:2px 8px;margin-left:4px;">Verified</span>
-                                <?php endif; ?>
-                            </div>
-                            <div style="font-size:0.82rem;color:var(--text-secondary);">
-                                <?= e($creator['typeLabel']) ?> &middot; <?= e($creator['locality']) ?>, <?= e($creator['city']) ?>
+            <?php if ($featuredCreators === []): ?>
+                <div class="empty-state" style="padding:28px 18px;">
+                    <h3 style="margin:0 0 8px;">No Featured Creators Yet</h3>
+                    <p class="muted" style="margin:0 0 16px;">Be the first to join the COLLABZA creator community and earn your local ranking.</p>
+                    <a href="<?= url('/register/creator') ?>" class="btn btn-primary btn-sm">Join COLLABZA</a>
+                </div>
+            <?php else: ?>
+                <?php foreach (array_slice($featuredCreators, 0, 3) as $creator): ?>
+                    <div class="mini-creator-row">
+                        <div style="display:flex;align-items:center;gap:12px;">
+                            <div class="avatar-circle"><?= e($creator['initials']) ?></div>
+                            <div>
+                                <div style="font-weight:700;font-size:0.95rem;">
+                                    <a href="<?= url('/creators/' . rawurlencode((string) $creator['username'])) ?>" style="color:inherit;"><?= e($creator['name']) ?></a>
+                                    <?php if ($creator['verified']): ?>
+                                        <span class="pill pill-verified" style="padding:2px 8px;margin-left:4px;">Verified</span>
+                                    <?php endif; ?>
+                                </div>
+                                <div style="font-size:0.82rem;color:var(--text-secondary);">
+                                    <?= e($creator['typeLabel']) ?><?= $creator['city'] !== '' ? ' &middot; ' . e(trim(($creator['locality'] !== '' ? $creator['locality'] . ', ' : '') . $creator['city'])) : '' ?>
+                                </div>
                             </div>
                         </div>
+                        <div style="text-align:right;flex-shrink:0;">
+                            <span class="pill pill-indigo"><?= e($creator['localityRank']) ?></span>
+                            <div style="font-size:0.76rem;color:var(--text-muted);margin-top:4px;white-space:nowrap;"><?= e($creator['cityRank']) ?></div>
+                        </div>
                     </div>
-                    <div style="text-align:right;flex-shrink:0;">
-                        <span class="pill pill-indigo"><?= e($creator['localityRank']) ?></span>
-                        <div style="font-size:0.76rem;color:var(--text-muted);margin-top:4px;white-space:nowrap;"><?= e($creator['cityRank']) ?></div>
-                    </div>
-                </div>
-            <?php endforeach; ?>
+                <?php endforeach; ?>
+            <?php endif; ?>
         </div>
     </div>
 
     <div class="container">
         <div class="stats-strip">
             <div class="stat-item">
-                <strong>100% Free</strong>
-                <span>For brands to register &amp; post briefs</span>
+                <strong><?= (int) ($stats['creators'] ?? 0) ?> Creators</strong>
+                <span>Registered on COLLABZA</span>
             </div>
             <div class="stat-item">
-                <strong>4-Level Rank</strong>
-                <span>Independent Country, State, City &amp; Locality</span>
+                <strong><?= (int) ($stats['brands'] ?? 0) ?> Brands</strong>
+                <span>Active brand accounts</span>
             </div>
             <div class="stat-item">
-                <strong>ID Verified</strong>
-                <span>Mandatory front &amp; back KYC before badge</span>
+                <strong><?= (int) ($stats['verified_creators'] ?? 0) ?> KYC Verified</strong>
+                <span>Admin-verified professionals</span>
             </div>
             <div class="stat-item">
-                <strong>Privacy First</strong>
-                <span>Creator-first mobile unlock inside threads</span>
+                <strong><?= (int) ($stats['open_requirements'] ?? 0) ?> Open Briefs</strong>
+                <span>Live brand requirements</span>
             </div>
         </div>
     </div>
@@ -102,18 +110,25 @@
             <a href="<?= url('/creators') ?>" class="btn btn-outline">Browse All Categories</a>
         </div>
 
-        <div class="grid-3">
-            <?php foreach ($categories as $index => $cat): ?>
-                <a href="<?= url('/creators?category=' . urlencode($cat['slug'])) ?>" class="card">
-                    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
-                        <div class="icon-box" style="margin-bottom:0;">0<?= $index + 1 ?></div>
-                        <span class="pill pill-slate"><?= e($cat['count']) ?></span>
-                    </div>
-                    <h3><?= e($cat['name']) ?></h3>
-                    <p class="muted"><?= e($cat['tag']) ?></p>
-                </a>
-            <?php endforeach; ?>
-        </div>
+        <?php if ($categories === []): ?>
+            <div class="empty-state">
+                <h3 style="margin:0 0 8px;">Categories Coming Soon</h3>
+                <p class="muted" style="margin:0;">Marketplace categories will appear once configured by an administrator.</p>
+            </div>
+        <?php else: ?>
+            <div class="grid-3">
+                <?php foreach ($categories as $index => $cat): ?>
+                    <a href="<?= url('/creators?category=' . urlencode((string) $cat['slug'])) ?>" class="card">
+                        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+                            <div class="icon-box" style="margin-bottom:0;">0<?= $index + 1 ?></div>
+                            <span class="pill pill-slate">Explore</span>
+                        </div>
+                        <h3><?= e((string) $cat['name']) ?></h3>
+                        <p class="muted"><?= e((string) ($cat['description'] ?? ($cat['tag'] ?? 'Browse specialists in this discipline.'))) ?></p>
+                    </a>
+                <?php endforeach; ?>
+            </div>
+        <?php endif; ?>
     </div>
 </section>
 
@@ -175,34 +190,48 @@
         <div class="section-head">
             <div>
                 <span class="pill pill-indigo">Featured Professionals</span>
-                <h2>Top-ranked creators by locality &amp; city</h2>
-                <p>Sample directory preview showing independent locality vs. city ranking badges and profile privacy modes.</p>
+                <h2>Creators by locality &amp; city</h2>
+                <p>Live directory profiles showing independent locality and city metadata with creator-controlled privacy.</p>
             </div>
             <a href="<?= url('/creators') ?>" class="btn btn-outline">Open Directory</a>
         </div>
 
-        <div class="grid-4">
-            <?php foreach ($featuredCreators as $creator): ?>
-                <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;gap:14px;">
-                    <div>
-                        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
-                            <div class="avatar-circle"><?= e($creator['initials']) ?></div>
-                            <span class="pill pill-verified">KYC Verified</span>
+        <?php if ($featuredCreators === []): ?>
+            <div class="empty-state">
+                <h3 style="margin:0 0 8px;">No Creators Found Yet</h3>
+                <p class="muted" style="margin:0 0 18px;">Be the first to join the COLLABZA creator community.</p>
+                <a href="<?= url('/register/creator') ?>" class="btn btn-primary">Join COLLABZA</a>
+            </div>
+        <?php else: ?>
+            <div class="grid-4">
+                <?php foreach ($featuredCreators as $creator): ?>
+                    <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;gap:14px;">
+                        <div>
+                            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+                                <div class="avatar-circle"><?= e($creator['initials']) ?></div>
+                                <?php if (!empty($creator['verified'])): ?>
+                                    <span class="pill pill-verified">KYC Verified</span>
+                                <?php endif; ?>
+                            </div>
+                            <h3>
+                                <a href="<?= url('/creators/' . rawurlencode((string) $creator['username'])) ?>" style="color:inherit;"><?= e($creator['name']) ?></a>
+                            </h3>
+                            <p class="muted" style="margin-bottom:10px;">
+                                <?= e($creator['typeLabel']) ?><?= $creator['city'] !== '' ? ' &middot; ' . e(trim(($creator['locality'] !== '' ? $creator['locality'] . ', ' : '') . $creator['city'])) : '' ?>
+                            </p>
+                            <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                                <span class="pill pill-indigo"><?= e($creator['localityRank']) ?></span>
+                                <span class="pill pill-slate"><?= e($creator['cityRank']) ?></span>
+                            </div>
                         </div>
-                        <h3><?= e($creator['name']) ?></h3>
-                        <p class="muted" style="margin-bottom:10px;"><?= e($creator['typeLabel']) ?> &middot; <?= e($creator['locality']) ?>, <?= e($creator['city']) ?></p>
-                        <div style="display:flex;flex-wrap:wrap;gap:6px;">
-                            <span class="pill pill-indigo"><?= e($creator['localityRank']) ?></span>
-                            <span class="pill pill-slate"><?= e($creator['cityRank']) ?></span>
+                        <div style="padding-top:12px;border-top:1px solid var(--border-light);display:flex;justify-content:space-between;align-items:center;font-size:0.86rem;">
+                            <span><?= $creator['startingPrice'] === 'On Request' ? 'Price: <strong>On Request</strong>' : 'From <strong>INR ' . e($creator['startingPrice']) . '</strong>' ?></span>
+                            <span style="color:var(--text-muted);">&#9733; <?= e($creator['rating']) ?> (<?= (int) $creator['reviews'] ?>)</span>
                         </div>
                     </div>
-                    <div style="padding-top:12px;border-top:1px solid var(--border-light);display:flex;justify-content:space-between;align-items:center;font-size:0.86rem;">
-                        <span>From <strong>INR <?= e($creator['startingPrice']) ?></strong></span>
-                        <span style="color:var(--text-muted);">&#9733; <?= e($creator['rating']) ?> (<?= (int) $creator['reviews'] ?>)</span>
-                    </div>
-                </div>
-            <?php endforeach; ?>
-        </div>
+                <?php endforeach; ?>
+            </div>
+        <?php endif; ?>
     </div>
 </section>
 
