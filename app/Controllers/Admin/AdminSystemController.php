@@ -42,11 +42,35 @@ final class AdminSystemController
                 (string) $request->input('name', ''),
                 (string) $request->input('description', ''),
                 (int) $request->input('sort_order', 0),
+                $request->ip(),
+                (string) $request->input('slug', ''),
+                (int) $request->input('is_active', 1) === 1 ? 1 : 0
+            );
+            Session::clearOldInput();
+            Session::flash('success', 'Category added successfully.');
+        } catch (\Throwable $e) {
+            Session::flashInput($request->all());
+            Session::flash('error', $e instanceof RuntimeException ? $e->getMessage() : 'Unable to save category. Please check inputs.');
+        }
+        Response::redirect('/admin/categories');
+    }
+
+    public function updateCategory(Request $request, array $params): void
+    {
+        try {
+            (new AdminTaxonomyLocationService(Bootstrap::db()))->updateCategory(
+                (int) Auth::id(),
+                (int) ($params['id'] ?? 0),
+                (string) $request->input('name', ''),
+                (string) $request->input('slug', ''),
+                (string) $request->input('description', ''),
+                (int) $request->input('sort_order', 0),
+                (int) $request->input('is_active', 1) === 1 ? 1 : 0,
                 $request->ip()
             );
-            Session::flash('success', 'Category added.');
-        } catch (RuntimeException $e) {
-            Session::flash('error', $e->getMessage());
+            Session::flash('success', 'Category updated successfully.');
+        } catch (\Throwable $e) {
+            Session::flash('error', $e instanceof RuntimeException ? $e->getMessage() : 'Unable to update category.');
         }
         Response::redirect('/admin/categories');
     }
@@ -62,6 +86,17 @@ final class AdminSystemController
         Response::redirect('/admin/categories');
     }
 
+    public function deleteCategory(Request $request, array $params): void
+    {
+        try {
+            (new AdminTaxonomyLocationService(Bootstrap::db()))->deleteCategory((int) Auth::id(), (int) ($params['id'] ?? 0), $request->ip());
+            Session::flash('success', 'Unused category permanently deleted.');
+        } catch (\Throwable $e) {
+            Session::flash('error', $e instanceof RuntimeException ? $e->getMessage() : 'Unable to delete category.');
+        }
+        Response::redirect('/admin/categories');
+    }
+
     public function storeSubcategory(Request $request): void
     {
         try {
@@ -70,11 +105,35 @@ final class AdminSystemController
                 (int) $request->input('category_id', 0),
                 (string) $request->input('name', ''),
                 (int) $request->input('sort_order', 0),
+                $request->ip(),
+                (string) $request->input('slug', ''),
+                (int) $request->input('is_active', 1) === 1 ? 1 : 0
+            );
+            Session::clearOldInput();
+            Session::flash('success', 'Subcategory added successfully.');
+        } catch (\Throwable $e) {
+            Session::flashInput($request->all());
+            Session::flash('error', $e instanceof RuntimeException ? $e->getMessage() : 'Unable to save subcategory.');
+        }
+        Response::redirect('/admin/categories');
+    }
+
+    public function updateSubcategory(Request $request, array $params): void
+    {
+        try {
+            (new AdminTaxonomyLocationService(Bootstrap::db()))->updateSubcategory(
+                (int) Auth::id(),
+                (int) ($params['id'] ?? 0),
+                (int) $request->input('category_id', 0),
+                (string) $request->input('name', ''),
+                (string) $request->input('slug', ''),
+                (int) $request->input('sort_order', 0),
+                (int) $request->input('is_active', 1) === 1 ? 1 : 0,
                 $request->ip()
             );
-            Session::flash('success', 'Subcategory added.');
-        } catch (RuntimeException $e) {
-            Session::flash('error', $e->getMessage());
+            Session::flash('success', 'Subcategory updated successfully.');
+        } catch (\Throwable $e) {
+            Session::flash('error', $e instanceof RuntimeException ? $e->getMessage() : 'Unable to update subcategory.');
         }
         Response::redirect('/admin/categories');
     }
@@ -86,6 +145,17 @@ final class AdminSystemController
             Session::flash('success', 'Subcategory status updated.');
         } catch (RuntimeException $e) {
             Session::flash('error', $e->getMessage());
+        }
+        Response::redirect('/admin/categories');
+    }
+
+    public function deleteSubcategory(Request $request, array $params): void
+    {
+        try {
+            (new AdminTaxonomyLocationService(Bootstrap::db()))->deleteSubcategory((int) Auth::id(), (int) ($params['id'] ?? 0), $request->ip());
+            Session::flash('success', 'Unused subcategory permanently deleted.');
+        } catch (\Throwable $e) {
+            Session::flash('error', $e instanceof RuntimeException ? $e->getMessage() : 'Unable to delete subcategory.');
         }
         Response::redirect('/admin/categories');
     }

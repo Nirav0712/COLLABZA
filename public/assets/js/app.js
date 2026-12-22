@@ -277,3 +277,156 @@
         });
     }
 })();
+
+
+(function () {
+    'use strict';
+
+    function slugifyText(value) {
+        return String(value || '')
+            .toLowerCase()
+            .trim()
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-+|-+$/g, '')
+            .slice(0, 140);
+    }
+
+    function initCategoryAdminAndDependentSelects() {
+        document.querySelectorAll('[data-slug-target]').forEach(function (slugInput) {
+            if (slugInput.value.trim() !== '') {
+                slugInput.dataset.slugManual = '1';
+            }
+            slugInput.addEventListener('input', function () {
+                slugInput.dataset.slugManual = slugInput.value.trim() === '' ? '0' : '1';
+            });
+        });
+
+        document.querySelectorAll('[data-slug-source]').forEach(function (nameInput) {
+            var targetKey = nameInput.getAttribute('data-slug-source');
+            var slugInput = targetKey ? document.querySelector('[data-slug-target="' + targetKey + '"]') : null;
+            if (!slugInput) return;
+
+            nameInput.addEventListener('input', function () {
+                if (slugInput.dataset.slugManual === '1') return;
+                slugInput.value = slugifyText(nameInput.value);
+            });
+        });
+
+        function openModal(modal) {
+            if (!modal) return;
+            modal.classList.add('is-open');
+            var firstInput = modal.querySelector('input:not([type="hidden"]), select');
+            if (firstInput) firstInput.focus();
+        }
+
+        function closeAllModals() {
+            document.querySelectorAll('.cz-modal.is-open').forEach(function (modal) {
+                modal.classList.remove('is-open');
+            });
+        }
+
+        document.querySelectorAll('[data-edit-category]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var modal = document.getElementById('editCategoryModal');
+                var form = document.getElementById('editCategoryForm');
+                if (!modal || !form) return;
+                try {
+                    var data = JSON.parse(btn.getAttribute('data-edit-category') || '{}');
+                    form.action = btn.getAttribute('data-update-url') || '';
+                    document.getElementById('editCatName').value = data.name || '';
+                    var slugEl = document.getElementById('editCatSlug');
+                    slugEl.value = data.slug || '';
+                    slugEl.dataset.slugManual = slugEl.value.trim() !== '' ? '1' : '0';
+                    document.getElementById('editCatOrder').value = String(data.sort_order != null ? data.sort_order : 0);
+                    document.getElementById('editCatActive').value = String(data.is_active != null ? data.is_active : 1);
+                    document.getElementById('editCatDesc').value = data.description || '';
+                    openModal(modal);
+                } catch (e) {}
+            });
+        });
+
+        document.querySelectorAll('[data-edit-subcategory]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var modal = document.getElementById('editSubcategoryModal');
+                var form = document.getElementById('editSubcategoryForm');
+                if (!modal || !form) return;
+                try {
+                    var data = JSON.parse(btn.getAttribute('data-edit-subcategory') || '{}');
+                    form.action = btn.getAttribute('data-update-url') || '';
+                    document.getElementById('editSubCatId').value = String(data.category_id || '');
+                    document.getElementById('editSubName').value = data.name || '';
+                    var slugEl = document.getElementById('editSubSlug');
+                    slugEl.value = data.slug || '';
+                    slugEl.dataset.slugManual = slugEl.value.trim() !== '' ? '1' : '0';
+                    document.getElementById('editSubOrder').value = String(data.sort_order != null ? data.sort_order : 0);
+                    document.getElementById('editSubActive').value = String(data.is_active != null ? data.is_active : 1);
+                    openModal(modal);
+                } catch (e) {}
+            });
+        });
+
+        document.querySelectorAll('[data-modal-close]').forEach(function (btn) {
+            btn.addEventListener('click', closeAllModals);
+        });
+
+        document.querySelectorAll('.cz-modal').forEach(function (modal) {
+            modal.addEventListener('click', function (e) {
+                if (e.target === modal) closeAllModals();
+            });
+        });
+
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') closeAllModals();
+        });
+
+        document.addEventListener('submit', function (e) {
+            var form = e.target;
+            if (!form || !form.matches || !form.matches('form[data-confirm]')) return;
+            var msg = form.getAttribute('data-confirm') || 'Are you sure?';
+            if (!window.confirm(msg)) {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+            }
+        }, true);
+
+        document.querySelectorAll('[data-dependent-target]').forEach(function (parentSelect) {
+            var targetId = parentSelect.getAttribute('data-dependent-target');
+            var childSelect = targetId ? document.getElementById(targetId) : null;
+            if (!childSelect) return;
+
+            function syncChild() {
+                var parentVal = parentSelect.value;
+                var selectedOpt = childSelect.options[childSelect.selectedIndex];
+                var mustReset = false;
+
+                Array.prototype.forEach.call(childSelect.options, function (opt) {
+                    var optParent = opt.getAttribute('data-parent');
+                    if (!optParent) {
+                        opt.hidden = false;
+                        opt.disabled = false;
+                        return;
+                    }
+                    var match = parentVal !== '' && optParent === parentVal;
+                    opt.hidden = !match;
+                    opt.disabled = !match;
+                    if (!match && opt === selectedOpt) {
+                        mustReset = true;
+                    }
+                });
+
+                if (mustReset) {
+                    childSelect.value = '';
+                }
+            }
+
+            parentSelect.addEventListener('change', syncChild);
+            syncChild();
+        });
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initCategoryAdminAndDependentSelects);
+    } else {
+        initCategoryAdminAndDependentSelects();
+    }
+})();

@@ -239,9 +239,13 @@ $router->get('/admin/notifications', [AdminOversightController::class, 'notifica
 
 $router->get('/admin/categories', [AdminSystemController::class, 'categories'], [AdminOnlyMiddleware::class, $adminPerm('categories.view')]);
 $router->post('/admin/categories/store', [AdminSystemController::class, 'storeCategory'], [AdminOnlyMiddleware::class, $adminPerm('categories.manage'), CsrfMiddleware::class]);
+$router->post('/admin/categories/{id}/update', [AdminSystemController::class, 'updateCategory'], [AdminOnlyMiddleware::class, $adminPerm('categories.manage'), CsrfMiddleware::class]);
 $router->post('/admin/categories/{id}/toggle', [AdminSystemController::class, 'toggleCategory'], [AdminOnlyMiddleware::class, $adminPerm('categories.manage'), CsrfMiddleware::class]);
+$router->post('/admin/categories/{id}/delete', [AdminSystemController::class, 'deleteCategory'], [AdminOnlyMiddleware::class, $adminPerm('categories.manage'), CsrfMiddleware::class]);
 $router->post('/admin/subcategories/store', [AdminSystemController::class, 'storeSubcategory'], [AdminOnlyMiddleware::class, $adminPerm('categories.manage'), CsrfMiddleware::class]);
+$router->post('/admin/subcategories/{id}/update', [AdminSystemController::class, 'updateSubcategory'], [AdminOnlyMiddleware::class, $adminPerm('categories.manage'), CsrfMiddleware::class]);
 $router->post('/admin/subcategories/{id}/toggle', [AdminSystemController::class, 'toggleSubcategory'], [AdminOnlyMiddleware::class, $adminPerm('categories.manage'), CsrfMiddleware::class]);
+$router->post('/admin/subcategories/{id}/delete', [AdminSystemController::class, 'deleteSubcategory'], [AdminOnlyMiddleware::class, $adminPerm('categories.manage'), CsrfMiddleware::class]);
 $router->get('/admin/locations', [AdminSystemController::class, 'locations'], [AdminOnlyMiddleware::class, $adminPerm('locations.view')]);
 $router->post('/admin/locations/store', [AdminSystemController::class, 'storeLocation'], [AdminOnlyMiddleware::class, $adminPerm('locations.manage'), CsrfMiddleware::class]);
 $router->post('/admin/locations/{id}/toggle', [AdminSystemController::class, 'toggleLocation'], [AdminOnlyMiddleware::class, $adminPerm('locations.manage'), CsrfMiddleware::class]);

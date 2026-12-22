@@ -27,40 +27,159 @@ final class AdminTaxonomyLocationService
      */
     public function listTaxonomy(): array
     {
-        $cats = $this->pdo->query("SELECT * FROM `categories` ORDER BY `sort_order` ASC, `name` ASC")->fetchAll() ?: [];
+        $cats = $this->pdo->query(
+            "SELECT c.*,
+                    (SELECT COUNT(*) FROM `subcategories` s WHERE s.`category_id` = c.`id`) AS `subcategories_count`,
+                    (SELECT COUNT(*) FROM `profiles` p WHERE p.`category_id` = c.`id`) AS `profiles_count`,
+                    (SELECT COUNT(*) FROM `profile_categories` pc WHERE pc.`category_id` = c.`id`) AS `profile_categories_count`,
+                    (SELECT COUNT(*) FROM `portfolio_items` pi WHERE pi.`category_id` = c.`id`) AS `portfolio_items_count`,
+                    (SELECT COUNT(*) FROM `requirements` r WHERE r.`category_id` = c.`id`) AS `requirements_count`,
+                    (SELECT COUNT(*) FROM `ranking_allocations` ra WHERE ra.`category_id` = c.`id`) AS `ranking_allocations_count`,
+                    (SELECT COUNT(*) FROM `ranking_history` rh WHERE rh.`category_id` = c.`id`) AS `ranking_history_count`
+             FROM `categories` c
+             ORDER BY c.`sort_order` ASC, c.`name` ASC"
+        )->fetchAll() ?: [];
+
+        foreach ($cats as &$cat) {
+            $usage = (int) $cat['subcategories_count']
+                + (int) $cat['profiles_count']
+                + (int) $cat['profile_categories_count']
+                + (int) $cat['portfolio_items_count']
+                + (int) $cat['requirements_count']
+                + (int) $cat['ranking_allocations_count']
+                + (int) $cat['ranking_history_count'];
+            $cat['usage_count'] = $usage;
+            $cat['can_delete'] = $usage === 0;
+        }
+        unset($cat);
+
         $subs = $this->pdo->query(
-            "SELECT s.*, c.`name` AS `category_name`
+            "SELECT s.*,
+                    c.`name` AS `category_name`,
+                    c.`is_active` AS `category_is_active`,
+                    (SELECT COUNT(*) FROM `profiles` p WHERE p.`subcategory_id` = s.`id`) AS `profiles_count`,
+                    (SELECT COUNT(*) FROM `requirements` r WHERE r.`subcategory_id` = s.`id`) AS `requirements_count`
              FROM `subcategories` s
              INNER JOIN `categories` c ON c.`id` = s.`category_id`
              ORDER BY c.`sort_order` ASC, s.`sort_order` ASC, s.`name` ASC"
         )->fetchAll() ?: [];
+
+        foreach ($subs as &$sub) {
+            $usage = (int) $sub['profiles_count'] + (int) $sub['requirements_count'];
+            $sub['usage_count'] = $usage;
+            $sub['can_delete'] = $usage === 0;
+        }
+        unset($sub);
+
         return ['categories' => $cats, 'subcategories' => $subs];
     }
 
-    public function createCategory(int $actorId, string $name, string $description, int $sortOrder, ?string $ip = null): int
-    {
+    public function createCategory(
+        int $actorId,
+        string $name,
+        string $description = '',
+        int $sortOrder = 0,
+        ?string $ip = null,
+        ?string $slugInput = null,
+        int $isActive = 1
+    ): int {
         $clean = Sanitizer::cleanText($name, 120);
         if ($clean === '') {
             throw new RuntimeException('Category name is required.');
         }
-        $slug = Sanitizer::slug($clean);
-        $dup = $this->pdo->prepare("SELECT `id` FROM `categories` WHERE `slug` = :slug LIMIT 1");
-        $dup->execute([':slug' => $slug]);
-        if ($dup->fetchColumn()) {
-            throw new RuntimeException('Category already exists.');
-        }
+        $slug = $this->resolveSlug($slugInput, $clean);
+        $this->assertUniqueCategory($clean, $slug, null);
 
+        $activeFlag = $isActive === 0 ? 0 : 1;
+        $cleanDesc = Sanitizer::cleanText($description, 255);
         $this->pdo->prepare(
-            "INSERT INTO `categories` (`name`, `slug`, `description`, `sort_order`, `is_active`) VALUES (:n, :s, :d, :o, 1)"
+            "INSERT INTO `categories` (`name`, `slug`, `description`, `sort_order`, `is_active`) VALUES (:n, :s, :d, :o, :a)"
         )->execute([
             ':n' => $clean,
             ':s' => $slug,
-            ':d' => Sanitizer::cleanText($description, 255),
+            ':d' => $cleanDesc,
             ':o' => $sortOrder,
+            ':a' => $activeFlag,
         ]);
         $id = (int) $this->pdo->lastInsertId();
-        $this->logs->record($actorId, 'category.created', 'category', $id, ['name' => $clean], $ip, 'categories', 'Added main category');
+        $this->logs->record(
+            $actorId,
+            'category.created',
+            'category',
+            $id,
+            ['name' => $clean, 'slug' => $slug, 'sort_order' => $sortOrder, 'is_active' => $activeFlag],
+            $ip,
+            'categories',
+            'Added main category'
+        );
         return $id;
+    }
+
+    public function updateCategory(
+        int $actorId,
+        int $categoryId,
+        string $name,
+        ?string $slugInput,
+        string $description,
+        int $sortOrder,
+        int $isActive,
+        ?string $ip = null
+    ): void {
+        if ($categoryId <= 0) {
+            throw new RuntimeException('Invalid category.');
+        }
+        $stmt = $this->pdo->prepare("SELECT * FROM `categories` WHERE `id` = :id LIMIT 1");
+        $stmt->execute([':id' => $categoryId]);
+        $existing = $stmt->fetch();
+        if (!$existing) {
+            throw new RuntimeException('Category not found.');
+        }
+
+        $clean = Sanitizer::cleanText($name, 120);
+        if ($clean === '') {
+            throw new RuntimeException('Category name is required.');
+        }
+        $slug = $this->resolveSlug($slugInput, $clean);
+        $this->assertUniqueCategory($clean, $slug, $categoryId);
+
+        $activeFlag = $isActive === 0 ? 0 : 1;
+        $cleanDesc = Sanitizer::cleanText($description, 255);
+        $this->pdo->prepare(
+            "UPDATE `categories`
+             SET `name` = :n, `slug` = :s, `description` = :d, `sort_order` = :o, `is_active` = :a
+             WHERE `id` = :id"
+        )->execute([
+            ':n' => $clean,
+            ':s' => $slug,
+            ':d' => $cleanDesc,
+            ':o' => $sortOrder,
+            ':a' => $activeFlag,
+            ':id' => $categoryId,
+        ]);
+
+        $this->logs->record(
+            $actorId,
+            'category.updated',
+            'category',
+            $categoryId,
+            [
+                'before' => [
+                    'name' => $existing['name'],
+                    'slug' => $existing['slug'],
+                    'sort_order' => (int) $existing['sort_order'],
+                    'is_active' => (int) $existing['is_active'],
+                ],
+                'after' => [
+                    'name' => $clean,
+                    'slug' => $slug,
+                    'sort_order' => $sortOrder,
+                    'is_active' => $activeFlag,
+                ],
+            ],
+            $ip,
+            'categories',
+            'Updated main category'
+        );
     }
 
     public function toggleCategory(int $actorId, int $categoryId, ?string $ip = null): void
@@ -76,8 +195,55 @@ final class AdminTaxonomyLocationService
         $this->logs->record($actorId, 'category.toggled', 'category', $categoryId, ['is_active' => $next], $ip, 'categories', $next ? 'Activated category' : 'Deactivated category');
     }
 
-    public function createSubcategory(int $actorId, int $categoryId, string $name, int $sortOrder, ?string $ip = null): int
+    public function deleteCategory(int $actorId, int $categoryId, ?string $ip = null): void
     {
+        if ($categoryId <= 0) {
+            throw new RuntimeException('Invalid category.');
+        }
+        $stmt = $this->pdo->prepare("SELECT `id`, `name`, `slug` FROM `categories` WHERE `id` = :id LIMIT 1");
+        $stmt->execute([':id' => $categoryId]);
+        $row = $stmt->fetch();
+        if (!$row) {
+            throw new RuntimeException('Category not found.');
+        }
+
+        $refs = $this->categoryReferenceCounts($categoryId);
+        $totalRefs = array_sum($refs);
+        if ($totalRefs > 0) {
+            $parts = [];
+            foreach ($refs as $label => $cnt) {
+                if ($cnt > 0) {
+                    $parts[] = $cnt . ' ' . $label;
+                }
+            }
+            throw new RuntimeException(
+                'Cannot permanently delete category "' . (string) $row['name'] . '" because it is linked to '
+                . implode(', ', $parts) . '. Deactivate it instead to hide it from new listings while preserving historical data.'
+            );
+        }
+
+        $this->pdo->prepare("DELETE FROM `categories` WHERE `id` = :id")->execute([':id' => $categoryId]);
+        $this->logs->record(
+            $actorId,
+            'category.deleted',
+            'category',
+            $categoryId,
+            ['name' => $row['name'], 'slug' => $row['slug']],
+            $ip,
+            'categories',
+            'Deleted unused main category'
+        );
+    }
+
+    public function createSubcategory(
+        int $actorId,
+        int $categoryId,
+        string $name,
+        int $sortOrder = 0,
+        ?string $ip = null,
+        ?string $slugInput = null,
+        int $isActive = 1
+    ): int {
         $clean = Sanitizer::cleanText($name, 120);
         if ($clean === '' || $categoryId <= 0) {
             throw new RuntimeException('Parent category and subcategory name are required.');
@@ -87,19 +253,106 @@ final class AdminTaxonomyLocationService
         if (!$pChk->fetchColumn()) {
             throw new RuntimeException('Invalid parent category.');
         }
-        $slug = Sanitizer::slug($clean);
-        $dup = $this->pdo->prepare("SELECT `id` FROM `subcategories` WHERE `category_id` = :cid AND `slug` = :s LIMIT 1");
-        $dup->execute([':cid' => $categoryId, ':s' => $slug]);
-        if ($dup->fetchColumn()) {
-            throw new RuntimeException('Subcategory already exists under this category.');
+
+        $slug = $this->resolveSlug($slugInput, $clean);
+        $this->assertUniqueSubcategory($categoryId, $clean, $slug, null);
+
+        $activeFlag = $isActive === 0 ? 0 : 1;
+        $this->pdo->prepare(
+            "INSERT INTO `subcategories` (`category_id`, `name`, `slug`, `sort_order`, `is_active`) VALUES (:cid, :n, :s, :o, :a)"
+        )->execute([
+            ':cid' => $categoryId,
+            ':n' => $clean,
+            ':s' => $slug,
+            ':o' => $sortOrder,
+            ':a' => $activeFlag,
+        ]);
+        $id = (int) $this->pdo->lastInsertId();
+        $this->logs->record(
+            $actorId,
+            'subcategory.created',
+            'subcategory',
+            $id,
+            ['category_id' => $categoryId, 'name' => $clean, 'slug' => $slug, 'is_active' => $activeFlag],
+            $ip,
+            'categories',
+            'Added subcategory'
+        );
+        return $id;
+    }
+
+    public function updateSubcategory(
+        int $actorId,
+        int $subId,
+        int $categoryId,
+        string $name,
+        ?string $slugInput,
+        int $sortOrder,
+        int $isActive,
+        ?string $ip = null
+    ): void {
+        if ($subId <= 0) {
+            throw new RuntimeException('Invalid subcategory.');
+        }
+        $stmt = $this->pdo->prepare("SELECT * FROM `subcategories` WHERE `id` = :id LIMIT 1");
+        $stmt->execute([':id' => $subId]);
+        $existing = $stmt->fetch();
+        if (!$existing) {
+            throw new RuntimeException('Subcategory not found.');
         }
 
+        $clean = Sanitizer::cleanText($name, 120);
+        if ($clean === '' || $categoryId <= 0) {
+            throw new RuntimeException('Parent category and subcategory name are required.');
+        }
+        $pChk = $this->pdo->prepare("SELECT `id` FROM `categories` WHERE `id` = :id LIMIT 1");
+        $pChk->execute([':id' => $categoryId]);
+        if (!$pChk->fetchColumn()) {
+            throw new RuntimeException('Invalid parent category.');
+        }
+
+        $slug = $this->resolveSlug($slugInput, $clean);
+        $this->assertUniqueSubcategory($categoryId, $clean, $slug, $subId);
+
+        $activeFlag = $isActive === 0 ? 0 : 1;
         $this->pdo->prepare(
-            "INSERT INTO `subcategories` (`category_id`, `name`, `slug`, `sort_order`, `is_active`) VALUES (:cid, :n, :s, :o, 1)"
-        )->execute([':cid' => $categoryId, ':n' => $clean, ':s' => $slug, ':o' => $sortOrder]);
-        $id = (int) $this->pdo->lastInsertId();
-        $this->logs->record($actorId, 'subcategory.created', 'subcategory', $id, ['category_id' => $categoryId, 'name' => $clean], $ip, 'categories', 'Added subcategory');
-        return $id;
+            "UPDATE `subcategories`
+             SET `category_id` = :cid, `name` = :n, `slug` = :s, `sort_order` = :o, `is_active` = :a
+             WHERE `id` = :id"
+        )->execute([
+            ':cid' => $categoryId,
+            ':n' => $clean,
+            ':s' => $slug,
+            ':o' => $sortOrder,
+            ':a' => $activeFlag,
+            ':id' => $subId,
+        ]);
+
+        $this->logs->record(
+            $actorId,
+            'subcategory.updated',
+            'subcategory',
+            $subId,
+            [
+                'before' => [
+                    'category_id' => (int) $existing['category_id'],
+                    'name' => $existing['name'],
+                    'slug' => $existing['slug'],
+                    'sort_order' => (int) $existing['sort_order'],
+                    'is_active' => (int) $existing['is_active'],
+                ],
+                'after' => [
+                    'category_id' => $categoryId,
+                    'name' => $clean,
+                    'slug' => $slug,
+                    'sort_order' => $sortOrder,
+                    'is_active' => $activeFlag,
+                ],
+            ],
+            $ip,
+            'categories',
+            'Updated subcategory'
+        );
     }
 
     public function toggleSubcategory(int $actorId, int $subId, ?string $ip = null): void
@@ -113,6 +366,143 @@ final class AdminTaxonomyLocationService
         $next = (int) $row['is_active'] === 1 ? 0 : 1;
         $this->pdo->prepare("UPDATE `subcategories` SET `is_active` = :a WHERE `id` = :id")->execute([':a' => $next, ':id' => $subId]);
         $this->logs->record($actorId, 'subcategory.toggled', 'subcategory', $subId, ['is_active' => $next], $ip, 'categories', $next ? 'Activated subcategory' : 'Deactivated subcategory');
+    }
+
+    public function deleteSubcategory(int $actorId, int $subId, ?string $ip = null): void
+    {
+        if ($subId <= 0) {
+            throw new RuntimeException('Invalid subcategory.');
+        }
+        $stmt = $this->pdo->prepare("SELECT `id`, `category_id`, `name`, `slug` FROM `subcategories` WHERE `id` = :id LIMIT 1");
+        $stmt->execute([':id' => $subId]);
+        $row = $stmt->fetch();
+        if (!$row) {
+            throw new RuntimeException('Subcategory not found.');
+        }
+
+        $refs = $this->subcategoryReferenceCounts($subId);
+        $totalRefs = array_sum($refs);
+        if ($totalRefs > 0) {
+            $parts = [];
+            foreach ($refs as $label => $cnt) {
+                if ($cnt > 0) {
+                    $parts[] = $cnt . ' ' . $label;
+                }
+            }
+            throw new RuntimeException(
+                'Cannot permanently delete subcategory "' . (string) $row['name'] . '" because it is linked to '
+                . implode(', ', $parts) . '. Deactivate it instead to preserve historical data.'
+            );
+        }
+
+        $this->pdo->prepare("DELETE FROM `subcategories` WHERE `id` = :id")->execute([':id' => $subId]);
+        $this->logs->record(
+            $actorId,
+            'subcategory.deleted',
+            'subcategory',
+            $subId,
+            ['category_id' => (int) $row['category_id'], 'name' => $row['name'], 'slug' => $row['slug']],
+            $ip,
+            'categories',
+            'Deleted unused subcategory'
+        );
+    }
+
+    /**
+     * @return array<string, int>
+     */
+    private function categoryReferenceCounts(int $categoryId): array
+    {
+        $tables = [
+            'subcategories' => 'subcategories',
+            'profiles' => 'profiles',
+            'profile_categories' => 'profile categories',
+            'portfolio_items' => 'portfolio items',
+            'requirements' => 'requirements',
+            'ranking_allocations' => 'ranking allocations',
+            'ranking_history' => 'ranking history records',
+        ];
+        $counts = [];
+        foreach ($tables as $table => $label) {
+            $stmt = $this->pdo->prepare("SELECT COUNT(*) FROM `{$table}` WHERE `category_id` = :cid");
+            $stmt->execute([':cid' => $categoryId]);
+            $counts[$label] = (int) $stmt->fetchColumn();
+        }
+        return $counts;
+    }
+
+    /**
+     * @return array<string, int>
+     */
+    private function subcategoryReferenceCounts(int $subId): array
+    {
+        $counts = [];
+        $stmtP = $this->pdo->prepare("SELECT COUNT(*) FROM `profiles` WHERE `subcategory_id` = :sid");
+        $stmtP->execute([':sid' => $subId]);
+        $counts['profiles'] = (int) $stmtP->fetchColumn();
+
+        $stmtR = $this->pdo->prepare("SELECT COUNT(*) FROM `requirements` WHERE `subcategory_id` = :sid");
+        $stmtR->execute([':sid' => $subId]);
+        $counts['requirements'] = (int) $stmtR->fetchColumn();
+
+        return $counts;
+    }
+
+    private function resolveSlug(?string $slugInput, string $fallbackName): string
+    {
+        $raw = Sanitizer::cleanText((string) ($slugInput ?? ''), 140);
+        if ($raw !== '') {
+            $slug = Sanitizer::slug($raw);
+            if ($slug === '' || ($slug === 'item' && !preg_match('/^item$/i', $raw))) {
+                throw new RuntimeException('Slug must contain letters or numbers.');
+            }
+            return substr($slug, 0, 140);
+        }
+        $slug = Sanitizer::slug($fallbackName);
+        if ($slug === '') {
+            throw new RuntimeException('Could not generate a valid slug from the name.');
+        }
+        return substr($slug, 0, 140);
+    }
+
+    private function assertUniqueCategory(string $name, string $slug, ?int $ignoreId): void
+    {
+        $sql = "SELECT `id`, `name`, `slug` FROM `categories` WHERE (LOWER(`name`) = LOWER(:n) OR `slug` = :s)";
+        $params = [':n' => $name, ':s' => $slug];
+        if ($ignoreId !== null) {
+            $sql .= " AND `id` <> :id";
+            $params[':id'] = $ignoreId;
+        }
+        $sql .= " LIMIT 1";
+        $dup = $this->pdo->prepare($sql);
+        $dup->execute($params);
+        $row = $dup->fetch();
+        if ($row) {
+            if (mb_strtolower((string) $row['name'], 'UTF-8') === mb_strtolower($name, 'UTF-8')) {
+                throw new RuntimeException('A category with this name already exists.');
+            }
+            throw new RuntimeException('A category with this slug already exists.');
+        }
+    }
+
+    private function assertUniqueSubcategory(int $categoryId, string $name, string $slug, ?int $ignoreId): void
+    {
+        $sql = "SELECT `id`, `name`, `slug` FROM `subcategories` WHERE `category_id` = :cid AND (LOWER(`name`) = LOWER(:n) OR `slug` = :s)";
+        $params = [':cid' => $categoryId, ':n' => $name, ':s' => $slug];
+        if ($ignoreId !== null) {
+            $sql .= " AND `id` <> :id";
+            $params[':id'] = $ignoreId;
+        }
+        $sql .= " LIMIT 1";
+        $dup = $this->pdo->prepare($sql);
+        $dup->execute($params);
+        $row = $dup->fetch();
+        if ($row) {
+            if (mb_strtolower((string) $row['name'], 'UTF-8') === mb_strtolower($name, 'UTF-8')) {
+                throw new RuntimeException('This subcategory name already exists under the selected parent category.');
+            }
+            throw new RuntimeException('This subcategory slug already exists under the selected parent category.');
+        }
     }
 
     /**

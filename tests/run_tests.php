@@ -1396,15 +1396,47 @@ if (in_array('--mysql', $argv ?? [], true)) {
             'User management masks mobiles, hides password hashes, and blocks deactivated accounts'
         );
 
-        // Taxonomy & Locations safe add + deactivate
+        // Taxonomy & Locations safe add, edit, duplicate protection, safe delete & deactivate
         $taxSvc = new AdminTaxonomyLocationService($mysqlPdo);
         $p9CatId = $taxSvc->createCategory($adminId, 'P9 Temp Category ' . $suffix, 'Temp desc', 99, '127.0.0.1');
         $p9SubId = $taxSvc->createSubcategory($adminId, $p9CatId, 'P9 Temp Sub ' . $suffix, 1, '127.0.0.1');
+        $taxSvc->updateCategory($adminId, $p9CatId, 'P9 Updated Category ' . $suffix, 'p9-updated-' . strtolower($suffix), 'Updated desc', 50, 1, '127.0.0.1');
+        $taxSvc->updateSubcategory($adminId, $p9SubId, $p9CatId, 'P9 Updated Sub ' . $suffix, 'p9-sub-' . strtolower($suffix), 2, 1, '127.0.0.1');
+
+        $dupCatBlocked = false;
+        try {
+            $taxSvc->createCategory($adminId, 'P9 Updated Category ' . $suffix, '', 1, '127.0.0.1');
+        } catch (RuntimeException $e) {
+            $dupCatBlocked = true;
+        }
+
+        $dupSubBlocked = false;
+        try {
+            $taxSvc->createSubcategory($adminId, $p9CatId, 'P9 Updated Sub ' . $suffix, 1, '127.0.0.1');
+        } catch (RuntimeException $e) {
+            $dupSubBlocked = true;
+        }
+
+        $inUseCatDeleteBlocked = false;
+        try {
+            $taxSvc->deleteCategory($adminId, $p9CatId, '127.0.0.1');
+        } catch (RuntimeException $e) {
+            $inUseCatDeleteBlocked = true;
+        }
+
         $taxSvc->toggleCategory($adminId, $p9CatId, '127.0.0.1');
         $taxSvc->toggleSubcategory($adminId, $p9SubId, '127.0.0.1');
+        $p9UnusedSubId = $taxSvc->createSubcategory($adminId, $p9CatId, 'P9 Deletable Sub ' . $suffix, 3, '127.0.0.1', null, 1);
+        $taxSvc->deleteSubcategory($adminId, $p9UnusedSubId, '127.0.0.1');
+        $p9UnusedCatId = $taxSvc->createCategory($adminId, 'P9 Deletable Cat ' . $suffix, 'Disposable', 100, '127.0.0.1', null, 1);
+        $taxSvc->deleteCategory($adminId, $p9UnusedCatId, '127.0.0.1');
         $p9CountryId = $taxSvc->createLocation($adminId, 'country', null, 'P9land ' . $suffix, 'P9', '127.0.0.1');
         $taxSvc->toggleLocation($adminId, $p9CountryId, '127.0.0.1');
-        assertTrue($p9CatId > 0 && $p9SubId > 0 && $p9CountryId > 0, 'Taxonomy & Location services create and safely deactivate entries');
+        assertTrue(
+            $p9CatId > 0 && $p9SubId > 0 && $p9CountryId > 0 &&
+            $dupCatBlocked && $dupSubBlocked && $inUseCatDeleteBlocked,
+            'Taxonomy & Location services support add, edit, duplicate prevention, safe delete guards, and deactivation'
+        );
 
         // Reports, CSV formula safety, Settings & Redacted Audit Logs
         $reportSvc = new AdminReportExportService($mysqlPdo);
