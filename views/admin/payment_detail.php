@@ -38,7 +38,7 @@ $isActionable = in_array($st, ['pending', 'under_review'], true);
             </div>
         <?php endif; ?>
         <?php if (!empty($payment['rejection_reason'])): ?>
-            <div class="kv-item" style="grid-column:1 / -1;border-color:#fecaca;background:var(--danger-soft);">
+            <div class="kv-item" style="grid-column:1 / -1;border-color:var(--border-danger);background:var(--danger-soft);">
                 <span>Rejection Reason</span>
                 <strong style="color:var(--danger);"><?= e((string) $payment['rejection_reason']) ?></strong>
             </div>
@@ -83,7 +83,7 @@ $isActionable = in_array($st, ['pending', 'under_review'], true);
                 <?php endif; ?>
             </div>
 
-            <div class="card" style="box-shadow:none;border-color:#fecaca;">
+            <div class="card" style="box-shadow:none;border-color:var(--border-danger);">
                 <h3 style="margin:0 0 10px;color:var(--danger);">Reject Payment</h3>
                 <p class="muted" style="font-size:0.86rem;margin-bottom:14px;">Rejection requires a clear reason shown to the creator. Does not activate membership.</p>
                 <form action="<?= url('/admin/payments/' . (int) $payment['id'] . '/reject') ?>" method="POST" onsubmit="return confirm('Reject this payment submission?');">
@@ -96,7 +96,7 @@ $isActionable = in_array($st, ['pending', 'under_review'], true);
                         <label class="form-label">Internal Remarks (Optional)</label>
                         <input type="text" name="admin_remarks" class="form-control">
                     </div>
-                    <button type="submit" class="btn btn-outline" style="color:var(--danger);border-color:#fecaca;">Reject Payment</button>
+                    <button type="submit" class="btn btn-outline" style="color:var(--danger);border-color:var(--border-danger);">Reject Payment</button>
                 </form>
             </div>
         </div>

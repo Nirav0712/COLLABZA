@@ -65,17 +65,25 @@ final class View
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{$code} — {$safeTitle} | COLLABZA</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@700;800&display=swap" rel="stylesheet">
     <style>
-        body{font-family:system-ui,-apple-system,sans-serif;background:#f8fafc;color:#0f172a;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:24px;}
-        .card{background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:32px;max-width:480px;width:100%;box-shadow:0 10px 30px rgba(15,23,42,.06);text-align:center;}
-        .code{font-size:48px;font-weight:800;color:#4f46e5;margin:0 0 8px;}
-        h1{font-size:20px;margin:0 0 10px;}
-        p{color:#475569;margin:0 0 20px;line-height:1.5;}
-        a{display:inline-block;background:#0f172a;color:#fff;text-decoration:none;padding:10px 18px;border-radius:10px;font-weight:600;font-size:14px;}
+        body{font-family:'Inter',system-ui,-apple-system,sans-serif;background:#F4F3F6;color:#17151B;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:24px;}
+        .card{position:relative;overflow:hidden;background:#FFFFFF;border:1px solid #E6E3EC;border-radius:16px;padding:32px;max-width:480px;width:100%;box-shadow:0 12px 28px rgba(23,21,27,.09);text-align:center;}
+        .card::before{content:'';position:absolute;top:0;left:0;right:0;height:4px;background:linear-gradient(90deg,#FF3B5C 0%,#FF7A1A 16.6%,#FFD52A 33.3%,#35D05A 50%,#18C7D9 66.6%,#2867E8 83.3%,#8A35D6 100%);}
+        .logo{height:40px;width:auto;max-width:170px;object-fit:contain;margin:0 auto 14px;display:block;}
+        .code{font-family:'Poppins',sans-serif;font-size:48px;font-weight:800;background:linear-gradient(90deg,#FF3B5C,#FF7A1A,#FFD52A,#35D05A,#18C7D9,#2867E8,#8A35D6);-webkit-background-clip:text;background-clip:text;color:transparent;margin:0 0 8px;}
+        h1{font-family:'Poppins',sans-serif;font-size:20px;margin:0 0 10px;}
+        p{color:#6D6875;margin:0 0 20px;line-height:1.5;}
+        a{display:inline-block;background:linear-gradient(135deg,#2867E8,#8A35D6);color:#FFFFFF;text-decoration:none;padding:10px 18px;border-radius:10px;font-weight:600;font-size:14px;}
+        @media (prefers-color-scheme:dark){body{background:#17151B;color:#FFFFFF;}.card{background:#24212A;border-color:#353040;}p{color:#B8B2C0;}}
     </style>
 </head>
 <body>
     <div class="card">
+        <img src="/Collabza%20Rainbow%20Camera%20Logo.png" alt="COLLABZA" class="logo">
         <div class="code">{$code}</div>
         <h1>{$safeTitle}</h1>
         <p>{$safeMsg}</p>

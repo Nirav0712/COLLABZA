@@ -19,7 +19,7 @@
     <p style="margin:0 0 18px;color:var(--text-secondary);white-space:pre-line;"><?= e((string) $requirement['description']) ?></p>
 
     <div class="grid-3">
-        <div class="card" style="box-shadow:none;border-color:#a7f3d0;">
+        <div class="card" style="box-shadow:none;border-color:var(--border-success);">
             <h3 style="margin:0 0 8px;color:var(--success);">Approve &amp; Distribute</h3>
             <form action="<?= url('/admin/requirements/' . (int) $requirement['id'] . '/moderate') ?>" method="POST">
                 <?= csrf_field() ?><input type="hidden" name="decision" value="approve">
@@ -27,7 +27,7 @@
                 <button type="submit" class="btn btn-primary" style="width:100%;">Approve Requirement</button>
             </form>
         </div>
-        <div class="card" style="box-shadow:none;border-color:#fde68a;">
+        <div class="card" style="box-shadow:none;border-color:var(--border-warning);">
             <h3 style="margin:0 0 8px;color:var(--warning);">Request Edits</h3>
             <form action="<?= url('/admin/requirements/' . (int) $requirement['id'] . '/moderate') ?>" method="POST">
                 <?= csrf_field() ?><input type="hidden" name="decision" value="request_edits">
@@ -35,12 +35,12 @@
                 <button type="submit" class="btn btn-outline" style="width:100%;">Request Edits</button>
             </form>
         </div>
-        <div class="card" style="box-shadow:none;border-color:#fecaca;">
+        <div class="card" style="box-shadow:none;border-color:var(--border-danger);">
             <h3 style="margin:0 0 8px;color:var(--danger);">Reject / Close</h3>
             <form action="<?= url('/admin/requirements/' . (int) $requirement['id'] . '/moderate') ?>" method="POST">
                 <?= csrf_field() ?><input type="hidden" name="decision" value="reject">
                 <input type="text" name="reason" class="form-control" style="margin-bottom:10px;" placeholder="Mandatory rejection reason" required>
-                <button type="submit" class="btn btn-outline" style="width:100%;color:var(--danger);border-color:#fecaca;">Reject Requirement</button>
+                <button type="submit" class="btn btn-outline" style="width:100%;color:var(--danger);border-color:var(--border-danger);">Reject Requirement</button>
             </form>
         </div>
     </div>

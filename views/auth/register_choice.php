@@ -1,8 +1,9 @@
 <section class="auth-section">
     <div class="container" style="max-width:860px;">
         <div style="text-align:center;margin-bottom:32px;">
+            <img src="<?= url('/Collabza%20Rainbow%20Camera%20Logo.png') ?>" alt="COLLABZA" class="brand-logo-auth" style="margin:0 auto 14px;">
             <span class="pill pill-indigo">Get Started</span>
-            <h1 style="margin:12px 0 8px;font-size:clamp(1.75rem,3vw,2.35rem);font-weight:800;">Join COLLABZA</h1>
+            <h1 style="margin:12px 0 8px;font-size:clamp(1.75rem,3vw,2.35rem);font-weight:800;">Join <span class="brand-gradient-text">COLLABZA</span></h1>
             <p style="color:var(--text-secondary);margin:0 auto;max-width:560px;">Choose your account track to continue. Brands register free; creators build verified profiles and unlock leads.</p>
         </div>
 
@@ -21,7 +22,7 @@
                 <a href="<?= url('/register/brand') ?>" class="btn btn-dark btn-lg" style="width:100%;">Register as Brand</a>
             </div>
 
-            <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;gap:20px;border-color:#c7d2fe;">
+            <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;gap:20px;border-color:var(--border-info);">
                 <div>
                     <span class="pill pill-indigo">Creators, Designers &amp; Agencies</span>
                     <h2 style="margin:14px 0 8px;font-size:1.35rem;">I am a Creator / Professional</h2>

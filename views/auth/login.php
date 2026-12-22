@@ -2,9 +2,10 @@
     <div class="container">
         <div class="auth-card auth-card-narrow">
             <div style="margin-bottom:22px;">
+                <img src="<?= url('/Collabza%20Rainbow%20Camera%20Logo.png') ?>" alt="COLLABZA" class="brand-logo-auth">
                 <span class="pill pill-indigo">Member Access</span>
-                <h1 style="margin:10px 0 6px;font-size:1.75rem;font-weight:800;">Sign In to COLLABZA</h1>
-                <p style="margin:0;color:var(--text-secondary);font-size:0.94rem;">Access your Brand, Creator, or Admin workspace.</p>
+                <h1 style="margin:10px 0 6px;font-size:1.75rem;font-weight:800;">Sign In to <span class="brand-gradient-text">COLLABZA</span></h1>
+                <p style="margin:0;color:var(--text-secondary);font-size:0.94rem;">Access your Brand, Creator, or Admin workspace on <span style="opacity:0.8;">The</span> <strong>COLLABZA</strong>.</p>
             </div>
 
             <form action="<?= url('/login') ?>" method="POST" data-submit-loading>

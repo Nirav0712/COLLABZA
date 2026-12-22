@@ -1,7 +1,8 @@
 <section class="section">
     <div class="container" style="max-width:560px;">
         <div class="card" style="padding:32px;text-align:center;">
-            <span class="pill pill-indigo"><?= $isRegister ? 'Phase 03 Upcoming' : 'Authentication' ?></span>
+            <img src="<?= url('/Collabza%20Rainbow%20Camera%20Logo.png') ?>" alt="COLLABZA" class="brand-logo-auth" style="margin:0 auto 14px;">
+            <span class="pill pill-indigo"><?= $isRegister ? 'Account Track' : 'Authentication' ?></span>
             <h1 style="margin:14px 0 10px;font-size:1.75rem;">
                 <?= $isRegister ? 'Create Your COLLABZA Account' : 'Sign In to COLLABZA' ?>
             </h1>

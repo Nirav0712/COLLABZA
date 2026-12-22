@@ -6,6 +6,11 @@
 html {
     scroll-behavior: smooth;
     -webkit-text-size-adjust: 100%;
+    color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+    color-scheme: dark;
 }
 
 body {
@@ -15,6 +20,26 @@ body {
     color: var(--text-primary);
     line-height: 1.6;
     -webkit-font-smoothing: antialiased;
+    transition: background-color var(--transition), color var(--transition);
+}
+
+h1, h2, h3, h4, .brand-heading {
+    font-family: var(--font-display);
+}
+
+.brand-gradient-text {
+    background: var(--brand-gradient);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+
+.brand-accent-bar {
+    height: 3px;
+    width: 56px;
+    border-radius: var(--radius-pill);
+    background: var(--brand-gradient);
+    margin: 10px 0 0;
 }
 
 img {
@@ -48,9 +73,17 @@ body:has(.dashboard-shell) .site-header .container {
     position: sticky;
     top: 0;
     z-index: 100;
-    background: rgba(255, 255, 255, 0.92);
-    backdrop-filter: blur(12px);
+    background: var(--header-glass);
+    backdrop-filter: blur(14px);
     border-bottom: 1px solid var(--border-light);
+}
+
+.site-header::before {
+    content: '';
+    display: block;
+    height: 3px;
+    width: 100%;
+    background: var(--brand-gradient);
 }
 
 .nav-inner {
@@ -65,24 +98,47 @@ body:has(.dashboard-shell) .site-header .container {
     display: inline-flex;
     align-items: center;
     gap: 10px;
+    padding: 4px 2px;
+    font-family: var(--font-display);
     font-weight: 800;
     font-size: 1.25rem;
     letter-spacing: -0.02em;
     color: var(--text-primary);
+    flex-shrink: 0;
 }
 
-.brand-mark {
-    width: 36px;
-    height: 36px;
-    border-radius: 10px;
-    background: linear-gradient(135deg, var(--brand-primary), #7c3aed);
-    color: #fff;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    font-weight: 800;
-    font-size: 1rem;
-    box-shadow: 0 6px 16px rgba(79, 70, 229, 0.25);
+.brand-logo-img {
+    height: 44px;
+    width: auto;
+    max-width: 185px;
+    object-fit: contain;
+    display: block;
+}
+
+.brand-logo-footer {
+    height: 44px;
+    width: auto;
+    max-width: 190px;
+    object-fit: contain;
+    display: block;
+    margin-bottom: 12px;
+}
+
+.brand-logo-auth {
+    height: 46px;
+    width: auto;
+    max-width: 195px;
+    object-fit: contain;
+    display: block;
+    margin-bottom: 14px;
+}
+
+.brand-logo-sidebar {
+    height: 34px;
+    width: auto;
+    max-width: 155px;
+    object-fit: contain;
+    display: block;
 }
 
 .nav-links {
@@ -111,9 +167,30 @@ body:has(.dashboard-shell) .site-header .container {
     left: 0;
     right: 0;
     bottom: -2px;
-    height: 2px;
-    background: var(--brand-primary);
-    border-radius: 2px;
+    height: 3px;
+    background: var(--brand-gradient);
+    border-radius: var(--radius-pill);
+}
+
+.theme-toggle-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 36px;
+    padding: 0 11px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-medium);
+    background: var(--bg-subtle);
+    color: var(--text-primary);
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all var(--transition);
+}
+
+.theme-toggle-btn:hover {
+    border-color: var(--brand-primary);
 }
 
 .nav-actions {
@@ -205,23 +282,35 @@ body:has(.dashboard-shell) .site-header .container {
 }
 
 .btn-primary {
-    background: var(--brand-primary);
-    color: #fff;
-    box-shadow: 0 4px 14px rgba(79, 70, 229, 0.25);
+    background: var(--brand-gradient-subtle);
+    color: #FFFFFF;
+    box-shadow: 0 4px 16px rgba(40, 103, 232, 0.28);
 }
 
 .btn-primary:hover {
-    background: var(--brand-primary-hover);
+    filter: brightness(1.07);
     transform: translateY(-1px);
+    box-shadow: 0 6px 20px rgba(138, 53, 214, 0.30);
 }
 
 .btn-dark {
-    background: var(--bg-dark);
-    color: #fff;
+    background: var(--brand-dark);
+    color: #FFFFFF;
+    border-color: var(--border-medium);
 }
 
 .btn-dark:hover {
-    background: #1e293b;
+    background: var(--bg-dark-elevated);
+}
+
+:root[data-theme="dark"] .btn-dark {
+    background: #FFFFFF;
+    color: #17151B;
+    border-color: transparent;
+}
+
+:root[data-theme="dark"] .btn-dark:hover {
+    background: #F4F3F6;
 }
 
 .btn-outline {
@@ -282,9 +371,10 @@ body:has(.dashboard-shell) .site-header .container {
 .hero {
     padding: 64px 0 56px;
     background:
-        radial-gradient(circle at 12% 18%, rgba(79, 70, 229, 0.09), transparent 42%),
-        radial-gradient(circle at 88% 12%, rgba(14, 165, 233, 0.09), transparent 38%),
-        var(--bg-page);
+        radial-gradient(circle at 10% 16%, rgba(255, 59, 92, 0.08), transparent 40%),
+        radial-gradient(circle at 50% 8%, rgba(24, 199, 217, 0.08), transparent 36%),
+        radial-gradient(circle at 90% 14%, rgba(138, 53, 214, 0.09), transparent 40%),
+        var(--bg-subtle);
     border-bottom: 1px solid var(--border-light);
 }
 
@@ -398,8 +488,8 @@ body:has(.dashboard-shell) .site-header .container {
     width: 44px;
     height: 44px;
     border-radius: 50%;
-    background: linear-gradient(135deg, #4f46e5, #0ea5e9);
-    color: #fff;
+    background: var(--brand-gradient-subtle);
+    color: #FFFFFF;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -586,12 +676,12 @@ body:has(.dashboard-shell) .site-header .container {
 .form-control:focus {
     outline: none;
     border-color: var(--brand-primary);
-    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.14);
+    box-shadow: 0 0 0 3px rgba(40, 103, 232, 0.16);
 }
 
 .page-header {
     padding: 40px 0 28px;
-    background: var(--bg-surface);
+    background: var(--bg-subtle);
     border-bottom: 1px solid var(--border-light);
 }
 
@@ -613,11 +703,24 @@ body:has(.dashboard-shell) .site-header .container {
     display: flex;
     flex-direction: column;
     justify-content: space-between;
+    position: relative;
+    overflow: hidden;
 }
 
 .pricing-card.featured {
     border: 2px solid var(--brand-primary);
     box-shadow: var(--shadow-md);
+}
+
+.pricing-card.featured::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 4px;
+    background: var(--brand-gradient);
+}
 }
 
 .price-amount {
@@ -670,19 +773,19 @@ body:has(.dashboard-shell) .site-header .container {
 .alert-info {
     background: var(--brand-primary-soft);
     color: var(--brand-primary);
-    border-color: #c7d2fe;
+    border-color: var(--border-info);
 }
 
 .alert-success {
     background: var(--success-soft);
     color: var(--success);
-    border-color: #a7f3d0;
+    border-color: var(--border-success);
 }
 
 .alert-warning {
     background: var(--warning-soft);
     color: var(--warning);
-    border-color: #fde68a;
+    border-color: var(--border-warning);
 }
 
 .empty-state {
@@ -695,9 +798,12 @@ body:has(.dashboard-shell) .site-header .container {
 
 /* CTA Banner & Footer */
 .cta-banner {
-    background: linear-gradient(135deg, #0f172a, #1e1b4b);
+    position: relative;
+    overflow: hidden;
+    background: linear-gradient(135deg, #17151B 0%, #24212A 65%, #1F2544 100%);
     color: var(--text-on-dark);
     border-radius: var(--radius-xl);
+    border: 1px solid rgba(255, 255, 255, 0.08);
     padding: 42px;
     display: flex;
     align-items: center;
@@ -705,16 +811,35 @@ body:has(.dashboard-shell) .site-header .container {
     gap: 24px;
 }
 
+.cta-banner::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 4px;
+    background: var(--brand-gradient);
+}
+
 .cta-banner p {
-    color: #cbd5e1;
+    color: var(--text-on-dark-muted);
     margin: 8px 0 0;
 }
 
 .site-footer {
-    background: var(--bg-dark);
-    color: #cbd5e1;
-    padding: 52px 0 28px;
+    background: var(--brand-dark);
+    color: var(--text-on-dark-muted);
+    padding: 0 0 28px;
     margin-top: 40px;
+}
+
+.site-footer::before {
+    content: '';
+    display: block;
+    height: 3px;
+    width: 100%;
+    background: var(--brand-gradient);
+    margin-bottom: 52px;
 }
 
 .footer-grid {
@@ -722,11 +847,12 @@ body:has(.dashboard-shell) .site-header .container {
     grid-template-columns: 1.4fr 1fr 1fr 1fr;
     gap: 32px;
     padding-bottom: 32px;
-    border-bottom: 1px solid #1e293b;
+    border-bottom: 1px solid #2A2633;
 }
 
 .footer-heading {
-    color: #fff;
+    color: #FFFFFF;
+    font-family: var(--font-display);
     font-weight: 700;
     font-size: 0.92rem;
     margin: 0 0 12px;
@@ -743,7 +869,7 @@ body:has(.dashboard-shell) .site-header .container {
 }
 
 .footer-links a:hover {
-    color: #fff;
+    color: #FFFFFF;
 }
 
 .footer-bottom {
@@ -753,7 +879,7 @@ body:has(.dashboard-shell) .site-header .container {
     justify-content: space-between;
     gap: 12px;
     font-size: 0.85rem;
-    color: #94a3b8;
+    color: var(--text-on-dark-muted);
 }
 
 /* Responsive Breakpoints */
@@ -894,7 +1020,7 @@ body:has(.dashboard-shell) .site-header .container {
 
 .form-control.is-invalid {
     border-color: var(--danger);
-    background-color: #fffafa;
+    background-color: var(--danger-soft);
 }
 
 .field-error {
@@ -953,7 +1079,7 @@ body:has(.dashboard-shell) .site-header .container {
 .alert-danger {
     background: var(--danger-soft);
     color: var(--danger);
-    border-color: #fecaca;
+    border-color: var(--border-danger);
 }
 
 .btn[disabled] {
@@ -1002,8 +1128,8 @@ body:has(.dashboard-shell) .site-header .container {
     border-radius: 12px;
     object-fit: cover;
     flex-shrink: 0;
-    background: linear-gradient(135deg, #4f46e5, #0ea5e9);
-    color: #fff;
+    background: var(--brand-gradient-subtle);
+    color: #FFFFFF;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -1025,6 +1151,7 @@ body:has(.dashboard-shell) .site-header .container {
     font-size: 0.9rem;
     font-weight: 600;
     color: var(--text-secondary);
+    border-left: 3px solid transparent;
     transition: all var(--transition);
 }
 
@@ -1032,6 +1159,10 @@ body:has(.dashboard-shell) .site-header .container {
 .sidebar-link.active {
     background: var(--brand-primary-soft);
     color: var(--brand-primary);
+}
+
+.sidebar-link.active {
+    border-left-color: var(--brand-violet);
 }
 
 .sidebar-link.muted-link {
@@ -1056,7 +1187,7 @@ body:has(.dashboard-shell) .site-header .container {
 
 .progress-fill {
     height: 100%;
-    background: linear-gradient(90deg, var(--brand-primary), #0ea5e9);
+    background: var(--brand-gradient);
     border-radius: var(--radius-pill);
     transition: width 260ms ease;
 }
@@ -1178,7 +1309,7 @@ body:has(.dashboard-shell) .site-header .container {
 
 .profile-cover {
     height: 220px;
-    background: linear-gradient(135deg, #312e81, #4f46e5 55%, #0ea5e9);
+    background: linear-gradient(135deg, #17151B 0%, #2867E8 52%, #8A35D6 100%);
     position: relative;
 }
 
@@ -1202,9 +1333,9 @@ body:has(.dashboard-shell) .site-header .container {
     width: 104px;
     height: 104px;
     border-radius: 22px;
-    border: 4px solid #fff;
-    background: linear-gradient(135deg, #4f46e5, #0ea5e9);
-    color: #fff;
+    border: 4px solid var(--bg-surface);
+    background: var(--brand-gradient-subtle);
+    color: #FFFFFF;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -1306,8 +1437,8 @@ body:has(.dashboard-shell) .site-header .container {
 .cz-modal {
     position: fixed;
     inset: 0;
-    background: rgba(15, 23, 42, 0.75);
-    backdrop-filter: blur(4px);
+    background: rgba(23, 21, 27, 0.78);
+    backdrop-filter: blur(5px);
     z-index: 999;
     display: none;
     align-items: center;
@@ -1347,7 +1478,7 @@ body:has(.dashboard-shell) .site-header .container {
     aspect-ratio: 16 / 9;
     border: none;
     border-radius: var(--radius-md);
-    background: #0f172a;
+    background: var(--brand-dark);
 }
 
 .tag-list {

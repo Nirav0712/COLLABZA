@@ -1,10 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <defs>
-    <linearGradient id="czg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#4f46e5"/>
-      <stop offset="100%" stop-color="#7c3aed"/>
+    <linearGradient id="czRainbow" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FF3B5C"/>
+      <stop offset="16.6%" stop-color="#FF7A1A"/>
+      <stop offset="33.3%" stop-color="#FFD52A"/>
+      <stop offset="50%" stop-color="#35D05A"/>
+      <stop offset="66.6%" stop-color="#18C7D9"/>
+      <stop offset="83.3%" stop-color="#2867E8"/>
+      <stop offset="100%" stop-color="#8A35D6"/>
     </linearGradient>
   </defs>
-  <rect width="64" height="64" rx="16" fill="url(#czg)"/>
-  <text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="#ffffff" font-family="system-ui, -apple-system, sans-serif" font-weight="800" font-size="28">CZ</text>
+  <rect width="64" height="64" rx="16" fill="#17151B"/>
+  <rect x="6" y="6" width="52" height="52" rx="12" fill="none" stroke="url(#czRainbow)" stroke-width="2.5"/>
+  <path d="M22 20h20l3 5h5a4 4 0 0 1 4 4v15a4 4 0 0 1-4 4H14a4 4 0 0 1-4-4V29a4 4 0 0 1 4-4h5l3-5z" fill="none" stroke="url(#czRainbow)" stroke-width="3" stroke-linejoin="round"/>
+  <circle cx="32" cy="36" r="7" fill="url(#czRainbow)"/>
+  <polygon points="30,32.5 36,36 30,39.5" fill="#17151B"/>
 </svg>

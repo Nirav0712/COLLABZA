@@ -2,6 +2,29 @@
 (function () {
     'use strict';
 
+    // Theme Switcher (Light / Dark persistence)
+    var rootEl = document.documentElement;
+    var syncThemeButtons = function (theme) {
+        document.querySelectorAll('[data-theme-toggle]').forEach(function (btn) {
+            btn.setAttribute('aria-pressed', theme === 'dark' ? 'true' : 'false');
+            btn.textContent = theme === 'dark' ? 'Light' : 'Dark';
+        });
+    };
+    var activeTheme = rootEl.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+    syncThemeButtons(activeTheme);
+    document.querySelectorAll('[data-theme-toggle]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var nextTheme = rootEl.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+            rootEl.setAttribute('data-theme', nextTheme);
+            try {
+                localStorage.setItem('collabza_theme', nextTheme);
+            } catch (e) {
+                // ignore storage restriction
+            }
+            syncThemeButtons(nextTheme);
+        });
+    });
+
     // Mobile Navigation Drawer
     var toggleBtn = document.getElementById('navToggleBtn');
     var mobileDrawer = document.getElementById('mobileDrawer');

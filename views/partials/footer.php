@@ -2,11 +2,13 @@
     <div class="container">
         <div class="footer-grid">
             <div>
-                <a href="<?= url('/') ?>" class="brand-logo" style="color:#fff;margin-bottom:12px;">
-                    <span class="brand-mark">CZ</span>
-                    <span>COLLABZA</span>
+                <a href="<?= url('/') ?>" class="brand-logo" aria-label="The Collabza — COLLABZA Home">
+                    <img src="<?= url('/Collabza%20Rainbow%20Camera%20Logo.png') ?>" alt="COLLABZA" class="brand-logo-footer">
                 </a>
-                <p style="margin:0;color:#94a3b8;font-size:0.9rem;max-width:300px;">
+                <p style="margin:0 0 6px;font-size:0.78rem;letter-spacing:0.06em;text-transform:uppercase;color:#B8B2C0;">
+                    <span style="opacity:0.75;">The</span> <strong style="color:#FFFFFF;font-family:var(--font-display);">COLLABZA</strong>
+                </p>
+                <p style="margin:0;color:#B8B2C0;font-size:0.9rem;max-width:300px;">
                     <?= e($appTagline ?? 'Where Brands Meet Creators.') ?> Connecting brands with KYC-verified influencers, designers, photographers, videographers, and agencies.
                 </p>
             </div>

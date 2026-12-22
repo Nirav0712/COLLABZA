@@ -81,7 +81,7 @@
 
                         <form action="<?= url($baseRoute . '/' . (int) $link['id'] . '/delete') ?>" method="POST" style="margin:0;" onsubmit="return confirm('Remove this link?');">
                             <?= csrf_field() ?>
-                            <button type="submit" class="btn btn-outline btn-sm" style="color:var(--danger);border-color:#fecaca;">Delete</button>
+                            <button type="submit" class="btn btn-outline btn-sm" style="color:var(--danger);border-color:var(--border-danger);">Delete</button>
                         </form>
                     </div>
 

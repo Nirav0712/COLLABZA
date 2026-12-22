@@ -389,7 +389,7 @@ foreach ($viewSmokeCases as [$tpl, $data, $layout]) {
                 }
             }
         }
-        $isPublicFile = is_file($rootDir . '/public' . $pathOnly);
+        $isPublicFile = is_file($rootDir . '/public' . rawurldecode($pathOnly));
         if (!$isKnownRoute && !$isPublicFile) {
             $brokenLinks[] = $link;
         }

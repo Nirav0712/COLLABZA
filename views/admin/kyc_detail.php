@@ -57,7 +57,7 @@ $st = (string) $verification['status'];
     </div>
 
     <div class="grid-3">
-        <div class="card" style="box-shadow:none;border-color:#a7f3d0;">
+        <div class="card" style="box-shadow:none;border-color:var(--border-success);">
             <h3 style="margin:0 0 8px;color:var(--success);">Approve KYC</h3>
             <p class="muted" style="font-size:0.84rem;margin-bottom:12px;">Grants the KYC Verified badge. Does not approve payments.</p>
             <form action="<?= url('/admin/kyc/' . (int) $verification['id'] . '/approved') ?>" method="POST" onsubmit="return confirm('Approve KYC and activate Verified badge?');">
@@ -69,7 +69,7 @@ $st = (string) $verification['status'];
             </form>
         </div>
 
-        <div class="card" style="box-shadow:none;border-color:#fde68a;">
+        <div class="card" style="box-shadow:none;border-color:var(--border-warning);">
             <h3 style="margin:0 0 8px;color:var(--warning);">Request Re-upload</h3>
             <p class="muted" style="font-size:0.84rem;margin-bottom:12px;">Clears verified badge and prompts creator to re-upload.</p>
             <form action="<?= url('/admin/kyc/' . (int) $verification['id'] . '/reupload_required') ?>" method="POST">
@@ -81,7 +81,7 @@ $st = (string) $verification['status'];
             </form>
         </div>
 
-        <div class="card" style="box-shadow:none;border-color:#fecaca;">
+        <div class="card" style="box-shadow:none;border-color:var(--border-danger);">
             <h3 style="margin:0 0 8px;color:var(--danger);">Reject KYC</h3>
             <p class="muted" style="font-size:0.84rem;margin-bottom:12px;">Rejects submission with mandatory reason.</p>
             <form action="<?= url('/admin/kyc/' . (int) $verification['id'] . '/rejected') ?>" method="POST" onsubmit="return confirm('Reject this KYC submission?');">
@@ -89,7 +89,7 @@ $st = (string) $verification['status'];
                 <div class="form-group">
                     <input type="text" name="reason" class="form-control" placeholder="Rejection reason" required>
                 </div>
-                <button type="submit" class="btn btn-outline" style="width:100%;color:var(--danger);border-color:#fecaca;">Reject KYC</button>
+                <button type="submit" class="btn btn-outline" style="width:100%;color:var(--danger);border-color:var(--border-danger);">Reject KYC</button>
             </form>
         </div>
     </div>

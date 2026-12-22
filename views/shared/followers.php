@@ -28,7 +28,7 @@
                         <?= csrf_field() ?><button type="submit" class="btn btn-primary btn-sm">Accept</button>
                     </form>
                     <form action="<?= url('/follow-requests/' . (int) $pr['follow_id'] . '/reject') ?>" method="POST" style="margin:0;">
-                        <?= csrf_field() ?><button type="submit" class="btn btn-outline btn-sm" style="color:var(--danger);border-color:#fecaca;">Reject</button>
+                        <?= csrf_field() ?><button type="submit" class="btn btn-outline btn-sm" style="color:var(--danger);border-color:var(--border-danger);">Reject</button>
                     </form>
                 </div>
             </div>

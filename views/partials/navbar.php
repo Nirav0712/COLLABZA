@@ -9,9 +9,8 @@ $isActive = static function (string $target) use ($currentPath): string {
 ?>
 <header class="site-header">
     <div class="container nav-inner">
-        <a href="<?= url('/') ?>" class="brand-logo" aria-label="COLLABZA Home">
-            <span class="brand-mark">CZ</span>
-            <span>COLLABZA</span>
+        <a href="<?= url('/') ?>" class="brand-logo" aria-label="The Collabza — COLLABZA Home">
+            <img src="<?= url('/Collabza%20Rainbow%20Camera%20Logo.png') ?>" alt="COLLABZA" class="brand-logo-img">
         </a>
 
         <nav class="nav-links" aria-label="Primary Navigation">
@@ -22,6 +21,7 @@ $isActive = static function (string $target) use ($currentPath): string {
         </nav>
 
         <div class="nav-actions">
+            <button type="button" class="theme-toggle-btn" id="themeToggleBtn" data-theme-toggle aria-label="Toggle Light or Dark Theme" aria-pressed="false">Dark</button>
             <?php if ($authUser !== null): ?>
                 <?php
                 $navUnread = 0;
@@ -61,7 +61,8 @@ $isActive = static function (string $target) use ($currentPath): string {
             <a href="<?= url('/pricing') ?>" class="<?= $isActive('/pricing') ?>">Membership Plans</a>
             <a href="<?= url('/how-it-works') ?>" class="<?= $isActive('/how-it-works') ?>">How It Works</a>
         </div>
-        <div style="display:flex;gap:10px;">
+        <div style="display:flex;gap:10px;align-items:center;">
+            <button type="button" class="theme-toggle-btn" data-theme-toggle aria-label="Toggle Light or Dark Theme" aria-pressed="false">Dark</button>
             <?php if ($authUser !== null): ?>
                 <a href="<?= url(Auth::dashboardPath()) ?>" class="btn btn-primary" style="flex:1;">Dashboard</a>
                 <form action="<?= url('/logout') ?>" method="POST" style="flex:1;margin:0;display:flex;">

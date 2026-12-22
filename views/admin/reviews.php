@@ -44,7 +44,7 @@
                         <input type="text" name="reason" class="form-control" style="max-width:260px;" placeholder="Mandatory moderation reason" required>
                         <?php if ($st !== 'hidden'): ?>
                             <input type="hidden" name="action" value="hide">
-                            <button type="submit" class="btn btn-outline btn-sm" style="color:var(--danger);border-color:#fecaca;">Hide Review</button>
+                            <button type="submit" class="btn btn-outline btn-sm" style="color:var(--danger);border-color:var(--border-danger);">Hide Review</button>
                         <?php else: ?>
                             <input type="hidden" name="action" value="restore">
                             <button type="submit" class="btn btn-primary btn-sm">Restore Review</button>

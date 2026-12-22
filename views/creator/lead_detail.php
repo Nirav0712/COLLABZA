@@ -97,7 +97,7 @@ $reqId = (int) $lead['requirement_id'];
             <?php if (in_array($qStatus, ['submitted', 'viewed', 'shortlisted'], true)): ?>
                 <form action="<?= url('/creator/quotations/' . (int) $q['id'] . '/withdraw') ?>" method="POST" style="margin:0;">
                     <?= csrf_field() ?>
-                    <button type="submit" class="btn btn-outline" style="color:var(--danger);border-color:#fecaca;">Withdraw</button>
+                    <button type="submit" class="btn btn-outline" style="color:var(--danger);border-color:var(--border-danger);">Withdraw</button>
                 </form>
             <?php endif; ?>
         </div>

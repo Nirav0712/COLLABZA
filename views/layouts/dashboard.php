@@ -10,7 +10,8 @@ use App\Core\Auth;
     <link rel="icon" type="image/svg+xml" href="<?= url('/favicon.svg') ?>">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&display=swap" rel="stylesheet">
+    <script>try{var t=localStorage.getItem('collabza_theme');if(!t&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches){t='dark';}if(t==='dark'){document.documentElement.setAttribute('data-theme','dark');}}catch(e){}</script>
     <link rel="stylesheet" href="<?= asset('css/tokens.css') ?>">
     <link rel="stylesheet" href="<?= asset('css/app.css') ?>">
 </head>
@@ -22,6 +23,12 @@ use App\Core\Auth;
 
         <div class="container dashboard-shell">
             <aside class="dashboard-sidebar" aria-label="Account Navigation">
+                <div style="margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--border-light);display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                    <a href="<?= url('/') ?>" aria-label="COLLABZA Home" style="display:inline-flex;align-items:center;">
+                        <img src="<?= url('/Collabza%20Rainbow%20Camera%20Logo.png') ?>" alt="COLLABZA" class="brand-logo-sidebar">
+                    </a>
+                    <span style="font-size:0.7rem;font-weight:700;letter-spacing:0.04em;color:var(--text-secondary);text-transform:uppercase;"><?= e(($user['role'] ?? 'creator') === 'superadmin' || ($user['role'] ?? '') === 'admin' ? 'Admin' : 'Workspace') ?></span>
+                </div>
                 <?php
                 $user = (isset($user) && is_array($user) && $user !== []) ? $user : (auth_user() ?? []);
                 $profile = (isset($profile) && is_array($profile)) ? $profile : [];

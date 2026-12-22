@@ -50,7 +50,7 @@
         <?php if (in_array($st, ['draft', 'pending_review', 'rejected', 'open', 'paused'], true)): ?>
             <form action="<?= url('/brand/requirements/' . (int) $requirement['id'] . '/status') ?>" method="POST" style="margin:0;">
                 <?= csrf_field() ?><input type="hidden" name="action" value="cancel">
-                <button type="submit" class="btn btn-outline btn-sm" style="color:var(--danger);border-color:#fecaca;">Cancel</button>
+                <button type="submit" class="btn btn-outline btn-sm" style="color:var(--danger);border-color:var(--border-danger);">Cancel</button>
             </form>
         <?php endif; ?>
     </div>
@@ -107,7 +107,7 @@
                             <form action="<?= url('/brand/quotations/' . (int) $q['id'] . '/rejected') ?>" method="POST" style="display:flex;gap:6px;margin:0;">
                                 <?= csrf_field() ?>
                                 <input type="text" name="brand_note" class="form-control" style="max-width:190px;padding:6px 10px;font-size:0.82rem;" placeholder="Optional note">
-                                <button type="submit" class="btn btn-outline btn-sm" style="color:var(--danger);border-color:#fecaca;">Reject</button>
+                                <button type="submit" class="btn btn-outline btn-sm" style="color:var(--danger);border-color:var(--border-danger);">Reject</button>
                             </form>
                         </div>
                     <?php elseif ($qs === 'accepted'): ?>

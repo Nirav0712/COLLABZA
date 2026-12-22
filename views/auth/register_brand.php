@@ -2,9 +2,10 @@
     <div class="container">
         <div class="auth-card">
             <div style="margin-bottom:24px;">
+                <img src="<?= url('/Collabza%20Rainbow%20Camera%20Logo.png') ?>" alt="COLLABZA" class="brand-logo-auth">
                 <span class="pill pill-verified">Free Brand Account</span>
                 <h1 style="margin:10px 0 6px;font-size:1.75rem;font-weight:800;">Register Your Brand</h1>
-                <p style="margin:0;color:var(--text-secondary);font-size:0.94rem;">Create a free brand account to publish campaign requirements and connect with KYC-verified creators.</p>
+                <p style="margin:0;color:var(--text-secondary);font-size:0.94rem;">Create a free brand account on <strong>COLLABZA</strong> to publish campaign requirements and connect with KYC-verified creators.</p>
             </div>
 
             <form action="<?= url('/register/brand') ?>" method="POST" data-submit-loading>

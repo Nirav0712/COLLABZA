@@ -2,7 +2,8 @@
     <div class="container hero-grid">
         <div>
             <span class="pill pill-indigo">Where Brands Meet Creators</span>
-            <h1>Hire KYC-verified creators ranked right in your city &amp; locality.</h1>
+            <h1>Hire KYC-verified creators ranked right in your <span class="brand-gradient-text">city &amp; locality.</span></h1>
+            <div class="brand-accent-bar" style="margin:0 0 18px;"></div>
             <p class="lead">
                 Publish brand campaign requirements for free, receive structured quotations from vetted talent, and collaborate with built-in privacy protection.
             </p>
@@ -241,7 +242,7 @@
     <div class="container">
         <div class="cta-banner">
             <div>
-                <span class="pill pill-indigo" style="background:rgba(99,102,241,0.22);color:#c7d2fe;">Ready to Collaborate?</span>
+                <span class="pill pill-indigo" style="background:rgba(40,103,232,0.22);color:#FFFFFF;border:1px solid rgba(255,255,255,0.18);">Ready to Collaborate?</span>
                 <h2 style="margin:10px 0 0;font-size:clamp(1.5rem,2.6vw,2rem);">Launch your next campaign or claim your locality rank.</h2>
                 <p>Brands publish requirements for free. Verified creators win qualified leads without cold-calling spam.</p>
             </div>

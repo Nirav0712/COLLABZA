@@ -43,7 +43,7 @@
                             </form>
                         <?php endif; ?>
                         <form action="<?= url('/notifications/' . (int) $n['id'] . '/delete') ?>" method="POST" style="margin:0;">
-                            <?= csrf_field() ?><button type="submit" class="btn btn-outline btn-sm" style="color:var(--danger);border-color:#fecaca;">Delete</button>
+                            <?= csrf_field() ?><button type="submit" class="btn btn-outline btn-sm" style="color:var(--danger);border-color:var(--border-danger);">Delete</button>
                         </form>
                     </div>
                 </div>

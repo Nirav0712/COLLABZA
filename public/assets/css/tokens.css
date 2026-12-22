@@ -1,39 +1,72 @@
-/* COLLABZA Design System Tokens */
+/* COLLABZA Official Brand Kit Design System Tokens (Light & Dark Themes) */
 :root {
-    --font-sans: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --font-display: 'Poppins', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 
-    /* Core Surfaces */
-    --bg-page: #f8fafc;
-    --bg-surface: #ffffff;
-    --bg-subtle: #f1f5f9;
-    --bg-dark: #0f172a;
-    --bg-dark-elevated: #1e293b;
+    /* Official Seven-Colour Rainbow Brand Palette */
+    --brand-red: #FF3B5C;
+    --brand-orange: #FF7A1A;
+    --brand-yellow: #FFD52A;
+    --brand-green: #35D05A;
+    --brand-cyan: #18C7D9;
+    --brand-blue: #2867E8;
+    --brand-violet: #8A35D6;
 
-    /* Text */
-    --text-primary: #0f172a;
-    --text-secondary: #475569;
-    --text-muted: #64748b;
-    --text-on-dark: #f8fafc;
+    --brand-gradient: linear-gradient(
+        90deg,
+        #FF3B5C 0%,
+        #FF7A1A 16.6%,
+        #FFD52A 33.3%,
+        #35D05A 50%,
+        #18C7D9 66.6%,
+        #2867E8 83.3%,
+        #8A35D6 100%
+    );
+    --brand-gradient-subtle: linear-gradient(135deg, #2867E8 0%, #8A35D6 100%);
+    --brand-dark: #17151B;
+    --brand-light: #FFFFFF;
+    --brand-grey: #F4F3F6;
+    --brand-slate: #6D6875;
 
-    /* Brand & Accents */
-    --brand-primary: #4f46e5;
-    --brand-primary-hover: #4338ca;
-    --brand-primary-soft: #eef2ff;
-    --brand-accent: #0ea5e9;
-    --success: #059669;
-    --success-soft: #ecfdf5;
-    --warning: #d97706;
-    --warning-soft: #fffbeb;
-    --danger: #dc2626;
-    --danger-soft: #fef2f2;
+    /* Light Theme Core Surfaces */
+    --bg-page: #FFFFFF;
+    --bg-surface: #FFFFFF;
+    --bg-subtle: #F4F3F6;
+    --bg-dark: #17151B;
+    --bg-dark-elevated: #24212A;
+    --header-glass: rgba(255, 255, 255, 0.92);
 
-    /* Borders & Shadows */
-    --border-light: #e2e8f0;
-    --border-medium: #cbd5e1;
-    --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
-    --shadow-sm: 0 4px 12px rgba(15, 23, 42, 0.05);
-    --shadow-md: 0 12px 28px rgba(15, 23, 42, 0.08);
-    --shadow-lg: 0 20px 44px rgba(15, 23, 42, 0.12);
+    /* Light Theme Text */
+    --text-primary: #17151B;
+    --text-secondary: #6D6875;
+    --text-muted: #6D6875;
+    --text-on-dark: #FFFFFF;
+    --text-on-dark-muted: #B8B2C0;
+
+    /* Semantic Brand & Status Tokens (WCAG Contrast Safe) */
+    --brand-primary: #2867E8;
+    --brand-primary-hover: #1D55CA;
+    --brand-primary-soft: rgba(40, 103, 232, 0.10);
+    --brand-accent: #18C7D9;
+    --success: #15803D;
+    --success-soft: rgba(53, 208, 90, 0.14);
+    --warning: #B45309;
+    --warning-soft: rgba(255, 213, 42, 0.22);
+    --danger: #D92647;
+    --danger-soft: rgba(255, 59, 92, 0.11);
+
+    /* Light Borders & Shadows */
+    --border-light: #E6E3EC;
+    --border-medium: #CFC9DA;
+    --border-info: rgba(40, 103, 232, 0.30);
+    --border-success: rgba(53, 208, 90, 0.42);
+    --border-warning: rgba(255, 122, 26, 0.40);
+    --border-danger: rgba(255, 59, 92, 0.36);
+
+    --shadow-xs: 0 1px 2px rgba(23, 21, 27, 0.05);
+    --shadow-sm: 0 4px 12px rgba(23, 21, 27, 0.06);
+    --shadow-md: 0 12px 28px rgba(23, 21, 27, 0.09);
+    --shadow-lg: 0 20px 44px rgba(23, 21, 27, 0.14);
 
     /* Radii & Spacing */
     --radius-sm: 8px;
@@ -45,6 +78,42 @@
     --container-max: 1640px;
     --dashboard-max: 1780px;
     --gutter-x: clamp(24px, 2.5vw, 48px);
-    --nav-height: 72px;
+    --nav-height: 76px;
     --transition: 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Official Dark Theme */
+:root[data-theme="dark"] {
+    --bg-page: #17151B;
+    --bg-surface: #24212A;
+    --bg-subtle: #2F2B37;
+    --bg-dark: #100E13;
+    --bg-dark-elevated: #24212A;
+    --header-glass: rgba(23, 21, 27, 0.90);
+
+    --text-primary: #FFFFFF;
+    --text-secondary: #B8B2C0;
+    --text-muted: #B8B2C0;
+
+    --brand-primary: #5E97FF;
+    --brand-primary-hover: #7AA9FF;
+    --brand-primary-soft: rgba(40, 103, 232, 0.22);
+    --success: #35D05A;
+    --success-soft: rgba(53, 208, 90, 0.16);
+    --warning: #FFD52A;
+    --warning-soft: rgba(255, 213, 42, 0.16);
+    --danger: #FF5C77;
+    --danger-soft: rgba(255, 59, 92, 0.18);
+
+    --border-light: #353040;
+    --border-medium: #4A4358;
+    --border-info: rgba(94, 151, 255, 0.38);
+    --border-success: rgba(53, 208, 90, 0.42);
+    --border-warning: rgba(255, 213, 42, 0.38);
+    --border-danger: rgba(255, 92, 119, 0.42);
+
+    --shadow-xs: 0 1px 3px rgba(0, 0, 0, 0.28);
+    --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.34);
+    --shadow-md: 0 12px 28px rgba(0, 0, 0, 0.42);
+    --shadow-lg: 0 22px 46px rgba(0, 0, 0, 0.55);
 }
