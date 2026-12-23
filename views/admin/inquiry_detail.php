@@ -6,7 +6,7 @@
             <span class="pill pill-slate" style="margin-left:6px;"><?= e($statuses[$inquiry['status']] ?? ucfirst((string) $inquiry['status'])) ?></span>
             <h1 style="margin:8px 0 4px;font-size:1.38rem;font-weight:800;"><?= e((string) $inquiry['subject']) ?></h1>
             <p class="muted" style="margin:0;font-size:0.86rem;">
-                From: <strong><?= e((string) $inquiry['name']) ?></strong> (<?= e((string) $inquiry['email']) ?>)
+                From: <strong><?= e((string) $inquiry['name']) ?></strong> (<?= e(ucwords(str_replace('_', ' ', (string) ($inquiry['user_type'] ?? 'other')))) ?> &middot; <?= e((string) $inquiry['email']) ?><?= !empty($inquiry['mobile_number']) ? ' &middot; ' . e((string) $inquiry['mobile_number']) : '' ?>)
                 <?php if (!empty($inquiry['organization'])): ?> &middot; Org: <?= e((string) $inquiry['organization']) ?><?php endif; ?>
                 <?php if (!empty($inquiry['city_name'])): ?> &middot; City: <?= e((string) $inquiry['city_name']) ?><?php endif; ?>
                 &middot; Submitted: <?= e((string) $inquiry['created_at']) ?>

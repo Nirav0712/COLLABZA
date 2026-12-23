@@ -20,6 +20,14 @@ final class InquiryService
     private AdminLogService $logs;
     private NotificationService $notifications;
 
+    public const USER_TYPES = [
+        'brand' => 'Brand',
+        'creator' => 'Creator',
+        'agency' => 'Agency',
+        'production_team' => 'Production Team',
+        'other' => 'Other',
+    ];
+
     public const INQUIRY_TYPES = [
         'general' => 'General Inquiry',
         'brand_partnership' => 'Brand Partnership',
@@ -34,7 +42,9 @@ final class InquiryService
         'new' => 'New',
         'under_review' => 'Under Review',
         'in_progress' => 'In Progress',
+        'replied' => 'Replied',
         'responded' => 'Responded',
+        'resolved' => 'Resolved',
         'closed' => 'Closed',
         'archived' => 'Archived',
     ];
@@ -70,9 +80,28 @@ final class InquiryService
         ?string $storageBaseDir = null,
         bool $requireHttpUpload = true
     ): array {
+        if (trim((string) ($input['company_website_hp'] ?? '')) !== '') {
+            throw new RuntimeException('Invalid submission detected.');
+        }
+
         $name = Sanitizer::cleanText((string) ($input['name'] ?? ''), 120);
         $email = Sanitizer::normalizeEmail((string) ($input['email'] ?? ''));
+        $mobileRaw = trim((string) ($input['mobile_number'] ?? ''));
+        $mobile = '';
+        if ($mobileRaw !== '') {
+            $mobileClean = preg_replace('/[^0-9+\-\s()]/', '', $mobileRaw) ?? '';
+            $digitsOnly = preg_replace('/\D+/', '', $mobileClean) ?? '';
+            if (strlen($digitsOnly) < 7 || strlen($digitsOnly) > 15) {
+                throw new RuntimeException('If provided, please enter a valid mobile number (7 to 15 digits).');
+            }
+            $mobile = substr(trim($mobileClean), 0, 30);
+        }
+
         $org = Sanitizer::cleanText((string) ($input['organization'] ?? ''), 150);
+        $userType = strtolower(trim((string) ($input['user_type'] ?? 'other')));
+        if (!isset(self::USER_TYPES[$userType])) {
+            $userType = 'other';
+        }
         $type = (string) ($input['inquiry_type'] ?? 'general');
         $subject = Sanitizer::cleanText((string) ($input['subject'] ?? ''), 200);
         $city = Sanitizer::cleanText((string) ($input['city_name'] ?? ''), 120);
@@ -115,14 +144,16 @@ final class InquiryService
         $ref = 'CZI-' . date('Ymd') . '-' . strtoupper(bin2hex(random_bytes(3)));
         $stmt = $this->pdo->prepare(
             "INSERT INTO `contact_inquiries`
-             (`inquiry_ref`, `name`, `email`, `organization`, `inquiry_type`, `subject`, `city_name`, `message`, `attachment_path`, `status`, `submitter_ip`)
-             VALUES (:ref, :name, :email, :org, :type, :sub, :city, :msg, :att, 'new', :ip)"
+             (`inquiry_ref`, `name`, `email`, `mobile_number`, `organization`, `user_type`, `inquiry_type`, `subject`, `city_name`, `message`, `attachment_path`, `status`, `submitter_ip`)
+             VALUES (:ref, :name, :email, :mob, :org, :utype, :type, :sub, :city, :msg, :att, 'new', :ip)"
         );
         $stmt->execute([
             ':ref' => $ref,
             ':name' => $name,
             ':email' => $email,
+            ':mob' => $mobile !== '' ? $mobile : null,
             ':org' => $org !== '' ? $org : null,
+            ':utype' => $userType,
             ':type' => $type,
             ':sub' => $subject,
             ':city' => $city !== '' ? $city : null,
@@ -139,7 +170,7 @@ final class InquiryService
                 (int) $sid,
                 'contact_inquiry',
                 'New Inquiry: ' . $ref,
-                self::INQUIRY_TYPES[$type] . ($city !== '' ? ' (' . $city . ')' : '') . ': ' . $subject,
+                self::USER_TYPES[$userType] . ' — ' . self::INQUIRY_TYPES[$type] . ($city !== '' ? ' (' . $city . ')' : '') . ': ' . $subject,
                 '/admin/inquiries/' . $inqId,
                 2
             );
@@ -186,7 +217,7 @@ final class InquiryService
              FROM `contact_inquiries` i
              LEFT JOIN `users` u ON u.`id` = i.`assigned_admin_id`
              {$whereSql}
-             ORDER BY FIELD(i.`status`, 'new', 'under_review', 'in_progress', 'responded', 'closed', 'archived'), i.`created_at` DESC
+             ORDER BY FIELD(i.`status`, 'new', 'under_review', 'in_progress', 'replied', 'responded', 'resolved', 'closed', 'archived'), i.`created_at` DESC
              LIMIT 150"
         );
         $stmt->execute($params);
@@ -257,7 +288,7 @@ final class InquiryService
         }
 
         $respondedAt = $inq['responded_at'];
-        if ($status === 'responded' && $respondedAt === null) {
+        if (in_array($status, ['replied', 'responded', 'resolved'], true) && $respondedAt === null) {
             $respondedAt = date('Y-m-d H:i:s');
         }
 
@@ -273,6 +304,18 @@ final class InquiryService
         ]);
 
         $cleanNote = Sanitizer::cleanText($note, 2000);
+        if ($assignedAdminId !== $inq['assigned_admin_id']) {
+            $assigneeLabel = $assignedAdminId ? ('Admin ID #' . $assignedAdminId) : 'Unassigned (Superadmin Queue)';
+            $this->pdo->prepare(
+                "INSERT INTO `contact_inquiry_notes` (`inquiry_id`, `actor_user_id`, `note_type`, `status_after`, `note`)
+                 VALUES (:iid, :uid, 'assignment', :sa, :note)"
+            )->execute([
+                ':iid' => $inquiryId,
+                ':uid' => $actorId,
+                ':sa' => $status,
+                ':note' => 'Assignment updated to: ' . $assigneeLabel,
+            ]);
+        }
         if ($cleanNote !== '' || $status !== $inq['status']) {
             $noteType = $status !== $inq['status'] ? 'status_change' : 'internal_note';
             $text = $cleanNote !== '' ? $cleanNote : ('Status updated from ' . $inq['status'] . ' to ' . $status . '.');

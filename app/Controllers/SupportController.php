@@ -6,6 +6,7 @@ namespace App\Controllers;
 
 use App\Core\Auth;
 use App\Core\Bootstrap;
+use App\Core\RateLimiter;
 use App\Core\Request;
 use App\Core\Response;
 use App\Core\Session;
@@ -35,19 +36,111 @@ final class SupportController
 
     public function byReference(Request $request, array $params): void
     {
+        $ref = strtoupper(trim((string) ($params['reference'] ?? '')));
         $user = Auth::user();
-        if ($user === null) {
-            Session::flash('info', 'Please sign in to access your support ticket securely.');
-            Response::redirect('/login');
+        $pdo = Bootstrap::db();
+        $svc = new SupportService($pdo);
+
+        if ($user !== null) {
+            $ticket = $svc->findByReferenceAndUser($ref, (int) $user['id']);
+            if ($ticket === null) {
+                Response::html(View::renderSafeError(404, 'Ticket Not Found', 'No matching support ticket was found for your account.'), 404);
+                return;
+            }
+            Response::redirect('/dashboard/support/' . (int) $ticket['id']);
         }
-        $ref = trim((string) ($params['reference'] ?? ''));
-        $svc = new SupportService(Bootstrap::db());
-        $ticket = $svc->findByReferenceAndUser($ref, (int) $user['id']);
+
+        // Guest verification check (session verified set from POST or initial guest submit)
+        $verified = Session::get('guest_verified_tickets', []);
+        $verifiedId = null;
+        if (is_array($verified)) {
+            $found = array_search($ref, $verified, true);
+            if ($found !== false) {
+                $verifiedId = (int) $found;
+            }
+        }
+
+        $ticket = null;
+        $messages = [];
+        if ($verifiedId !== null && $verifiedId > 0) {
+            $candidate = $svc->findById($verifiedId);
+            if ($candidate && $candidate['user_id'] === null && strtoupper((string) $candidate['ticket_ref']) === $ref) {
+                $ticket = $candidate;
+                // Internal staff notes MUST NEVER be exposed to users/guests
+                $messages = $svc->messagesForTicket((int) $ticket['id'], false);
+            }
+        }
+
+        Response::html(View::render('public/support_ticket_guest', [
+            'pageTitle' => 'Track Support Ticket ' . $ref . ' — COLLABZA',
+            'currentPath' => '/support',
+            'ticketRef' => $ref,
+            'ticket' => $ticket,
+            'messages' => $messages,
+            'statuses' => SupportService::STATUSES,
+        ]));
+    }
+
+    public function verifyGuestTicket(Request $request, array $params): void
+    {
+        $ref = strtoupper(trim((string) ($params['reference'] ?? $request->input('ticket_ref', ''))));
+        if ($ref === '') {
+            Session::flash('error', 'Ticket reference is required.');
+            Response::redirect('/support');
+        }
+
+        $pdo = Bootstrap::db();
+        $limiter = new RateLimiter($pdo);
+        $ipKey = 'guest_ticket_verify:' . hash('sha256', (string) ($request->ip() ?? 'unknown'));
+        if ($limiter->tooManyAttempts($ipKey, 10)) {
+            Session::flash('error', 'Too many verification attempts. Please wait a few minutes and try again.');
+            Response::redirect('/support/ticket/' . rawurlencode($ref));
+        }
+
+        $email = (string) $request->input('email', '');
+        $code = (string) $request->input('access_code', '');
+        $ticket = (new SupportService($pdo))->verifyGuestAccess($ref, $email, $code);
+
         if ($ticket === null) {
-            Response::html(View::renderSafeError(404, 'Ticket Not Found', 'No matching support ticket was found for your account.'), 404);
-            return;
+            $limiter->hit($ipKey, 900);
+            Session::flash('error', 'Invalid email or verification code for ticket ' . $ref . '.');
+            Response::redirect('/support/ticket/' . rawurlencode($ref));
         }
-        Response::redirect('/dashboard/support/' . (int) $ticket['id']);
+
+        $verified = Session::get('guest_verified_tickets', []);
+        if (!is_array($verified)) {
+            $verified = [];
+        }
+        $verified[(int) $ticket['id']] = (string) $ticket['ticket_ref'];
+        Session::set('guest_verified_tickets', $verified);
+
+        Session::flash('success', 'Identity verified for ticket ' . $ticket['ticket_ref'] . '.');
+        Response::redirect('/support/ticket/' . rawurlencode((string) $ticket['ticket_ref']));
+    }
+
+    public function guestReply(Request $request, array $params): void
+    {
+        $ref = strtoupper(trim((string) ($params['reference'] ?? '')));
+        $verified = Session::get('guest_verified_tickets', []);
+        $verifiedId = is_array($verified) ? array_search($ref, $verified, true) : false;
+
+        if ($verifiedId === false || (int) $verifiedId <= 0) {
+            Session::flash('error', 'Please verify your email and ticket code first.');
+            Response::redirect('/support/ticket/' . rawurlencode($ref));
+        }
+
+        try {
+            (new SupportService(Bootstrap::db()))->addGuestReply(
+                (int) $verifiedId,
+                (string) $request->input('message', ''),
+                $_FILES['attachment'] ?? null,
+                (string) Bootstrap::config('app')['paths']['storage']
+            );
+            Session::flash('success', 'Reply added to your support ticket.');
+        } catch (RuntimeException $e) {
+            Session::flash('error', $e->getMessage());
+        }
+        Response::redirect('/support/ticket/' . rawurlencode($ref));
     }
 
     public function dashboardIndex(Request $request): void

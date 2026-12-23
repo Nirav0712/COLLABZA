@@ -38,6 +38,7 @@ final class AdminSupportController
         ];
 
         $dashboard = $svc->adminDashboard($actor, $filters);
+        $cityBreakdown = $svc->cityBreakdown($actor);
         $cities = $pdo->query("SELECT `id`, `name` FROM `locations` WHERE `type` = 'city' AND `is_active` = 1 ORDER BY `name` ASC")->fetchAll() ?: [];
         $partners = $scope['is_global']
             ? ($pdo->query("SELECT `id`, `partner_name` FROM `partners` ORDER BY `partner_name` ASC")->fetchAll() ?: [])
@@ -52,6 +53,7 @@ final class AdminSupportController
             'filters' => $filters,
             'metrics' => $dashboard['metrics'],
             'tickets' => $dashboard['items'],
+            'cityBreakdown' => $cityBreakdown,
             'cities' => $cities,
             'partners' => $partners,
             'statuses' => SupportService::STATUSES,

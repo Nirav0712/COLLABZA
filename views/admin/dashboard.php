@@ -41,7 +41,26 @@ $w = $dash['window'] ?? ['range' => '30d', 'label' => 'Last 30 Days'];
     <div class="kpi-card"><span class="pill pill-slate">Requirements &amp; Quotes</span><div class="kpi-val"><?= (int) ($k['total_requirements'] ?? 0) ?></div><div class="muted" style="font-size:0.8rem;">Active: <?= (int) ($k['active_requirements'] ?? 0) ?> · Pending Mod: <?= (int) ($k['pending_moderation'] ?? 0) ?> · Quotes: <?= (int) ($k['total_quotations'] ?? 0) ?></div></div>
     <div class="kpi-card"><span class="pill pill-indigo">Community &amp; Views</span><div class="kpi-val"><?= (int) ($k['total_profile_views'] ?? 0) ?></div><div class="muted" style="font-size:0.8rem;">Followers: <?= (int) ($k['total_followers'] ?? 0) ?> · Reviews: <?= (int) ($k['total_reviews'] ?? 0) ?> (★ <?= e(number_format((float) ($k['avg_rating'] ?? 0), 2)) ?>)</div></div>
     <div class="kpi-card"><span class="pill pill-slate">Conversations &amp; Slabs</span><div class="kpi-val"><?= (int) ($k['active_conversations'] ?? 0) ?></div><div class="muted" style="font-size:0.8rem;">Packages: <?= (int) ($packageCount ?? 0) ?> configured slabs</div></div>
+    <div class="kpi-card"><span class="pill pill-indigo">Support &amp; Inquiries</span><div class="kpi-val"><?= (int) ($k['open_tickets'] ?? 0) ?></div><div class="muted" style="font-size:0.8rem;">New Inquiries: <?= (int) ($k['new_inquiries'] ?? 0) ?> · Partner Queue: <?= (int) ($k['partner_tickets'] ?? 0) ?> · Central Queue: <?= (int) ($k['unassigned_tickets'] ?? 0) ?></div></div>
+    <div class="kpi-card"><span class="pill <?= (int) ($k['escalated_tickets'] ?? 0) > 0 || (int) ($k['overdue_tickets'] ?? 0) > 0 ? 'pill-danger' : 'pill-verified' ?>">SLA &amp; Acquired Cities</span><div class="kpi-val"><?= (int) ($k['acquired_cities'] ?? 0) ?></div><div class="muted" style="font-size:0.8rem;">Overdue Tickets: <?= (int) ($k['overdue_tickets'] ?? 0) ?> · Escalated: <?= (int) ($k['escalated_tickets'] ?? 0) ?></div></div>
 </div>
+
+<?php $cityCreatorStats = $dash['cityCreatorStats'] ?? []; ?>
+<?php if (!empty($cityCreatorStats)): ?>
+    <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;">
+            <h2 style="margin:0;font-size:1.1rem;">Active Creators by City</h2>
+            <a href="<?= url('/admin/cities') ?>" class="btn btn-outline btn-sm">Manage Cities &rarr;</a>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;">
+            <?php foreach ($cityCreatorStats as $cs): ?>
+                <span class="pill <?= (int) ($cs['is_acquired'] ?? 0) === 1 ? 'pill-verified' : 'pill-slate' ?>">
+                    <?= e((string) $cs['name']) ?>: <?= (int) $cs['active_creators'] ?> creators
+                </span>
+            <?php endforeach; ?>
+        </div>
+    </div>
+<?php endif; ?>
 
 <?php if (Auth::hasPermission('dashboard.analytics') || Auth::hasPermission('analytics.view')): ?>
     <div class="card">

@@ -18,6 +18,7 @@ $isActive = static function (string $target) use ($currentPath): string {
             <a href="<?= url('/requirements') ?>" class="nav-link <?= $isActive('/requirements') ?>">Brand Briefs</a>
             <a href="<?= url('/pricing') ?>" class="nav-link <?= $isActive('/pricing') ?>">Membership Plans</a>
             <a href="<?= url('/how-it-works') ?>" class="nav-link <?= $isActive('/how-it-works') ?>">How It Works</a>
+            <a href="<?= url('/contact') ?>" class="nav-link <?= $isActive('/contact') ?>">Contact Us</a>
         </nav>
 
         <div class="nav-actions">
@@ -60,6 +61,7 @@ $isActive = static function (string $target) use ($currentPath): string {
             <a href="<?= url('/requirements') ?>" class="<?= $isActive('/requirements') ?>">Brand Briefs</a>
             <a href="<?= url('/pricing') ?>" class="<?= $isActive('/pricing') ?>">Membership Plans</a>
             <a href="<?= url('/how-it-works') ?>" class="<?= $isActive('/how-it-works') ?>">How It Works</a>
+            <a href="<?= url('/contact') ?>" class="<?= $isActive('/contact') ?>">Contact Us</a>
         </div>
         <div style="display:flex;gap:10px;align-items:center;">
             <button type="button" class="theme-toggle-btn" data-theme-toggle aria-label="Toggle Light or Dark Theme" aria-pressed="false">Dark</button>

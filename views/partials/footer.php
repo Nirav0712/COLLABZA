@@ -43,6 +43,7 @@ try {
                     <li><a href="<?= url('/requirements') ?>">Brand Requirements</a></li>
                     <li><a href="<?= url('/pricing') ?>">Membership Plans</a></li>
                     <li><a href="<?= url('/how-it-works') ?>">How It Works</a></li>
+                    <li><a href="<?= url('/cities') ?>">Acquired Cities</a></li>
                 </ul>
             </div>
 
@@ -61,13 +62,13 @@ try {
                 <div class="footer-heading"><?= e($footer['resources_heading']) ?></div>
                 <ul class="footer-links">
                     <?php if ($footer['show_blog_link']): ?>
-                        <li><a href="<?= url('/blog') ?>">Blog</a></li>
+                        <li><a href="<?= url('/blog') ?>">Blogs</a></li>
                     <?php endif; ?>
                     <?php if ($footer['show_support_link']): ?>
-                        <li><a href="<?= url('/support') ?>">Help &amp; Support</a></li>
+                        <li><a href="<?= url('/support') ?>">Support</a></li>
                     <?php endif; ?>
                     <?php if ($footer['show_inquiry_link']): ?>
-                        <li><a href="<?= url('/contact') ?>">Submit an Inquiry</a></li>
+                        <li><a href="<?= url('/contact') ?>">Contact Us</a></li>
                     <?php endif; ?>
                 </ul>
             </div>

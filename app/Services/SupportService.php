@@ -34,9 +34,17 @@ final class SupportService
 
     public const PRIORITIES = [
         'low' => 'Low',
-        'medium' => 'Medium',
+        'medium' => 'Normal',
         'high' => 'High',
         'urgent' => 'Urgent',
+    ];
+
+    public const GUEST_ROLES = [
+        'brand' => 'Brand',
+        'creator' => 'Creator',
+        'agency' => 'Agency',
+        'production_team' => 'Production Team',
+        'other' => 'Other',
     ];
 
     public const RELATED_MODULES = [
@@ -138,52 +146,82 @@ final class SupportService
     }
 
     /**
-     * Resolve active partner responsibility for a user or location hierarchy (locality -> city -> state -> country).
+     * Smart Support Ticket Routing Priority:
+     * 1. Identify user's/ticket's registered city.
+     * 2. Verify city is active AND marked Acquired (`is_acquired = 1`).
+     * 3. Check if an active support partner holds active territory for that locality/city.
+     * 4. Assign to that partner if eligible; NEVER route to unrelated city's partner.
+     * 5. Fall back directly to Superadmin if city is unassigned, unacquired, inactive, or lacks active partner.
      *
-     * @return array{partner_id: ?int, queue: string, partner_name: ?string, partner_admin_user_id: ?int}
+     * @return array{partner_id: ?int, queue: string, partner_name: ?string, partner_admin_user_id: ?int, routing_reason: string}
      */
-    public function resolveTerritoryRouting(int $userId, ?int $countryId, ?int $stateId, ?int $cityId, ?int $localityId): array
+    public function resolveTerritoryRouting(?int $userId, ?int $countryId, ?int $stateId, ?int $cityId, ?int $localityId): array
     {
-        // 1. Check explicit active partner_user_assignments first
-        $stmt = $this->pdo->prepare(
-            "SELECT p.`id`, p.`partner_name`, p.`partner_admin_user_id`
-             FROM `partner_user_assignments` pua
-             INNER JOIN `partners` p ON p.`id` = pua.`partner_id` AND p.`status` = 'active'
-             WHERE pua.`user_id` = :uid LIMIT 1"
-        );
-        $stmt->execute([':uid' => $userId]);
-        $p = $stmt->fetch();
-        if ($p) {
+        if (($cityId === null || $cityId <= 0) && $localityId !== null && $localityId > 0) {
+            $pLoc = $this->pdo->prepare("SELECT `parent_id` FROM `locations` WHERE `id` = :lid AND `type` = 'locality' LIMIT 1");
+            $pLoc->execute([':lid' => $localityId]);
+            $resolvedCid = (int) $pLoc->fetchColumn();
+            if ($resolvedCid > 0) {
+                $cityId = $resolvedCid;
+            }
+        }
+
+        if ($cityId === null || $cityId <= 0) {
             return [
-                'partner_id' => (int) $p['id'],
-                'queue' => 'partner',
-                'partner_name' => (string) $p['partner_name'],
-                'partner_admin_user_id' => !empty($p['partner_admin_user_id']) ? (int) $p['partner_admin_user_id'] : null,
+                'partner_id' => null,
+                'queue' => 'superadmin',
+                'partner_name' => null,
+                'partner_admin_user_id' => null,
+                'routing_reason' => 'No registered city provided; routed directly to Superadmin.',
             ];
         }
 
-        // 2. Match most specific active territory in partner_territories
-        $locCandidates = array_values(array_unique(array_filter([$localityId, $cityId, $stateId, $countryId], static fn ($v): bool => $v !== null && $v > 0)));
-        if ($locCandidates !== []) {
-            $ph = implode(',', array_fill(0, count($locCandidates), '?'));
-            $tStmt = $this->pdo->prepare(
-                "SELECT p.`id`, p.`partner_name`, p.`partner_admin_user_id`
-                 FROM `partner_territories` pt
-                 INNER JOIN `partners` p ON p.`id` = pt.`partner_id` AND p.`status` = 'active'
-                 WHERE pt.`is_active` = 1 AND pt.`location_id` IN ({$ph})
-                 ORDER BY FIELD(pt.`scope_level`, 'locality', 'area', 'city', 'district', 'state', 'country') ASC, pt.`priority` ASC, pt.`id` ASC
-                 LIMIT 1"
-            );
-            $tStmt->execute($locCandidates);
-            $tp = $tStmt->fetch();
-            if ($tp) {
-                return [
-                    'partner_id' => (int) $tp['id'],
-                    'queue' => 'partner',
-                    'partner_name' => (string) $tp['partner_name'],
-                    'partner_admin_user_id' => !empty($tp['partner_admin_user_id']) ? (int) $tp['partner_admin_user_id'] : null,
-                ];
+        $cStmt = $this->pdo->prepare("SELECT `id`, `name`, `is_active`, `is_acquired` FROM `locations` WHERE `id` = :cid AND `type` = 'city' LIMIT 1");
+        $cStmt->execute([':cid' => $cityId]);
+        $cityRow = $cStmt->fetch();
+
+        if (!$cityRow || (int) $cityRow['is_active'] !== 1 || (int) ($cityRow['is_acquired'] ?? 0) !== 1) {
+            $cityLabel = $cityRow ? (string) $cityRow['name'] : ('#' . $cityId);
+            return [
+                'partner_id' => null,
+                'queue' => 'superadmin',
+                'partner_name' => null,
+                'partner_admin_user_id' => null,
+                'routing_reason' => 'City "' . $cityLabel . '" is not currently acquired/active; routed directly to Superadmin.',
+            ];
+        }
+
+        // Validate locality belongs to this acquired city
+        $validLocId = null;
+        if ($localityId !== null && $localityId > 0) {
+            $lChk = $this->pdo->prepare("SELECT `id` FROM `locations` WHERE `id` = :lid AND `parent_id` = :cid AND `type` = 'locality' AND `is_active` = 1 LIMIT 1");
+            $lChk->execute([':lid' => $localityId, ':cid' => $cityId]);
+            if ($lChk->fetchColumn()) {
+                $validLocId = $localityId;
             }
+        }
+
+        // Match active partner strictly for this acquired city/locality (never unrelated cities)
+        $locCandidates = array_values(array_unique(array_filter([$validLocId, $cityId])));
+        $ph = implode(',', array_fill(0, count($locCandidates), '?'));
+        $tStmt = $this->pdo->prepare(
+            "SELECT p.`id`, p.`partner_name`, p.`partner_admin_user_id`
+             FROM `partner_territories` pt
+             INNER JOIN `partners` p ON p.`id` = pt.`partner_id` AND p.`status` = 'active'
+             WHERE pt.`is_active` = 1 AND pt.`location_id` IN ({$ph})
+             ORDER BY FIELD(pt.`scope_level`, 'locality', 'area', 'city', 'district', 'state', 'country') ASC, pt.`priority` ASC, pt.`id` ASC
+             LIMIT 1"
+        );
+        $tStmt->execute($locCandidates);
+        $tp = $tStmt->fetch();
+        if ($tp) {
+            return [
+                'partner_id' => (int) $tp['id'],
+                'queue' => 'partner',
+                'partner_name' => (string) $tp['partner_name'],
+                'partner_admin_user_id' => !empty($tp['partner_admin_user_id']) ? (int) $tp['partner_admin_user_id'] : null,
+                'routing_reason' => 'Auto-routed via acquired city "' . $cityRow['name'] . '" to Partner: ' . $tp['partner_name'],
+            ];
         }
 
         return [
@@ -191,23 +229,52 @@ final class SupportService
             'queue' => 'superadmin',
             'partner_name' => null,
             'partner_admin_user_id' => null,
+            'routing_reason' => 'No active support partner assigned to "' . $cityRow['name'] . '"; routed directly to Superadmin.',
         ];
     }
 
     /**
+     * @param array<string, mixed>|null $user Authenticated user or null for Guest support submission
      * @param array<string, mixed> $input
      * @param array<string, mixed>|null $attachmentFile
-     * @return array{id: int, ticket_ref: string, assigned_queue: string, assigned_partner_id: ?int}
+     * @return array{id: int, ticket_ref: string, assigned_queue: string, assigned_partner_id: ?int, guest_access_code: ?string}
      */
     public function createTicket(
-        array $user,
+        ?array $user,
         array $input,
         ?array $attachmentFile = null,
         ?string $storageBaseDir = null,
         bool $requireHttpUpload = true
     ): array {
-        $userId = (int) $user['id'];
-        $userRole = (string) ($user['role'] ?? 'creator');
+        if (trim((string) ($input['support_website_hp'] ?? '')) !== '') {
+            throw new RuntimeException('Invalid submission detected.');
+        }
+
+        $isGuest = $user === null || empty($user['id']);
+        $userId = $isGuest ? null : (int) $user['id'];
+        $guestName = null;
+        $guestEmail = null;
+        $guestCodePlain = null;
+        $guestCodeHash = null;
+        $guestCityName = null;
+
+        if ($isGuest) {
+            $guestName = Sanitizer::cleanText((string) ($input['guest_name'] ?? $input['name'] ?? ''), 120);
+            $guestEmail = Sanitizer::normalizeEmail((string) ($input['guest_email'] ?? $input['email'] ?? ''));
+            if (mb_strlen($guestName) < 2) {
+                throw new RuntimeException('Your full name is required to submit a support ticket.');
+            }
+            if ($guestEmail === '' || filter_var($guestEmail, FILTER_VALIDATE_EMAIL) === false) {
+                throw new RuntimeException('A valid email address is required for ticket verification.');
+            }
+            $rawRole = strtolower(trim((string) ($input['user_role'] ?? 'other')));
+            $userRole = isset(self::GUEST_ROLES[$rawRole]) ? $rawRole : 'other';
+            $guestCodePlain = strtoupper(bin2hex(random_bytes(4)));
+            $guestCodeHash = hash('sha256', $guestCodePlain);
+            $guestCityName = Sanitizer::cleanText((string) ($input['guest_city_name'] ?? ''), 120) ?: null;
+        } else {
+            $userRole = (string) ($user['role'] ?? 'creator');
+        }
 
         $categoryId = (int) ($input['category_id'] ?? 0);
         $cChk = $this->pdo->prepare("SELECT `id`, `default_priority` FROM `support_categories` WHERE `id` = :cid AND `is_active` = 1 LIMIT 1");
@@ -226,7 +293,10 @@ final class SupportService
             throw new RuntimeException('Please enter a detailed description (at least 10 characters).');
         }
 
-        $priority = (string) ($input['priority'] ?? ($catRow['default_priority'] ?? 'medium'));
+        $priority = strtolower(trim((string) ($input['priority'] ?? ($catRow['default_priority'] ?? 'medium'))));
+        if ($priority === 'normal') {
+            $priority = 'medium';
+        }
         if (!isset(self::PRIORITIES[$priority])) {
             $priority = 'medium';
         }
@@ -253,14 +323,31 @@ final class SupportService
             $attachmentPath = (string) $up['path'];
         }
 
-        $pStmt = $this->pdo->prepare("SELECT `country_id`, `state_id`, `city_id`, `locality_id` FROM `profiles` WHERE `user_id` = :uid LIMIT 1");
-        $pStmt->execute([':uid' => $userId]);
-        $prof = $pStmt->fetch() ?: [];
+        $countryId = null;
+        $stateId = null;
+        $cityId = null;
+        $localityId = null;
 
-        $countryId = !empty($prof['country_id']) ? (int) $prof['country_id'] : null;
-        $stateId = !empty($prof['state_id']) ? (int) $prof['state_id'] : null;
-        $cityId = !empty($prof['city_id']) ? (int) $prof['city_id'] : null;
-        $localityId = !empty($prof['locality_id']) ? (int) $prof['locality_id'] : null;
+        if (!$isGuest) {
+            $pStmt = $this->pdo->prepare("SELECT `country_id`, `state_id`, `city_id`, `locality_id` FROM `profiles` WHERE `user_id` = :uid LIMIT 1");
+            $pStmt->execute([':uid' => $userId]);
+            $prof = $pStmt->fetch() ?: [];
+
+            $countryId = !empty($prof['country_id']) ? (int) $prof['country_id'] : null;
+            $stateId = !empty($prof['state_id']) ? (int) $prof['state_id'] : null;
+            $cityId = !empty($prof['city_id']) ? (int) $prof['city_id'] : null;
+            $localityId = !empty($prof['locality_id']) ? (int) $prof['locality_id'] : null;
+        } else {
+            $reqCityId = (int) ($input['city_id'] ?? 0);
+            if ($reqCityId > 0) {
+                $loc = (new \App\Models\LocationModel($this->pdo))->resolveCityAndLocality($reqCityId, null);
+                if ($loc !== null) {
+                    $countryId = $loc['country_id'];
+                    $stateId = $loc['state_id'];
+                    $cityId = $loc['city_id'];
+                }
+            }
+        }
 
         $routing = $this->resolveTerritoryRouting($userId, $countryId, $stateId, $cityId, $localityId);
         $initialStatus = $routing['queue'] === 'partner' ? 'assigned' : 'open';
@@ -271,18 +358,23 @@ final class SupportService
 
         $stmt = $this->pdo->prepare(
             "INSERT INTO `support_tickets`
-             (`ticket_ref`, `user_id`, `user_role`, `category_id`, `related_module`, `subject`, `description`,
-              `priority`, `status`, `country_id`, `state_id`, `city_id`, `locality_id`,
+             (`ticket_ref`, `user_id`, `user_role`, `guest_name`, `guest_email`, `access_code_hash`,
+              `category_id`, `related_module`, `subject`, `description`, `priority`, `status`,
+              `country_id`, `state_id`, `city_id`, `locality_id`, `guest_city_name`,
               `assigned_partner_id`, `assigned_queue`, `attachment_path`, `sla_deadline_at`, `last_activity_at`, `created_at`)
              VALUES
-             (:ref, :uid, :urole, :cid, :mod, :sub, :desc,
-              :prio, :st, :co, :state, :city, :loc,
+             (:ref, :uid, :urole, :gname, :gmail, :achash,
+              :cid, :mod, :sub, :desc, :prio, :st,
+              :co, :state, :city, :loc, :gcity,
               :pid, :queue, :att, :sla, :lact, :cat)"
         );
         $stmt->execute([
             ':ref' => $ticketRef,
             ':uid' => $userId,
             ':urole' => $userRole,
+            ':gname' => $guestName,
+            ':gmail' => $guestEmail,
+            ':achash' => $guestCodeHash,
             ':cid' => $categoryId,
             ':mod' => $relatedModule,
             ':sub' => $subject,
@@ -293,6 +385,7 @@ final class SupportService
             ':state' => $stateId,
             ':city' => $cityId,
             ':loc' => $localityId,
+            ':gcity' => $guestCityName,
             ':pid' => $routing['partner_id'],
             ':queue' => $routing['queue'],
             ':att' => $attachmentPath,
@@ -310,11 +403,25 @@ final class SupportService
             $routing['partner_id'],
             null,
             $cityId,
-            $routing['queue'] === 'partner'
-                ? 'Auto-routed by user city/territory to Partner: ' . ($routing['partner_name'] ?? 'Partner')
-                : 'Auto-routed directly to Superadmin (no active city partner assigned)',
+            $routing['routing_reason'],
             $userId
         );
+
+        $auditActorId = $userId;
+        if ($auditActorId === null || $auditActorId <= 0) {
+            $auditActorId = !empty($routing['partner_admin_user_id'])
+                ? (int) $routing['partner_admin_user_id']
+                : (int) $this->pdo->query("SELECT `id` FROM `users` WHERE `role` = 'superadmin' AND `status` = 'active' ORDER BY `id` ASC LIMIT 1")->fetchColumn();
+        }
+        if ($auditActorId > 0) {
+            $this->logs->record($auditActorId, 'support.ticket_routed', 'support_ticket', $ticketId, [
+                'ticket_ref' => $ticketRef,
+                'queue' => $routing['queue'],
+                'partner_id' => $routing['partner_id'],
+                'city_id' => $cityId,
+                'is_guest' => $isGuest,
+            ], null, 'support', $routing['routing_reason']);
+        }
 
         if ($routing['queue'] === 'partner' && !empty($routing['partner_admin_user_id'])) {
             $this->notifications->send(
@@ -338,7 +445,79 @@ final class SupportService
             'ticket_ref' => $ticketRef,
             'assigned_queue' => $routing['queue'],
             'assigned_partner_id' => $routing['partner_id'],
+            'guest_access_code' => $guestCodePlain,
         ];
+    }
+
+    /**
+     * Securely verify a guest ticket using exact ticket reference + submitted email + one-time verification code.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function verifyGuestAccess(string $ticketRef, string $email, string $accessCode): ?array
+    {
+        if (!$this->tablesExist()) {
+            return null;
+        }
+        $cleanRef = strtoupper(trim($ticketRef));
+        $cleanEmail = Sanitizer::normalizeEmail($email);
+        $cleanCode = strtoupper(trim($accessCode));
+        if ($cleanRef === '' || $cleanEmail === '' || $cleanCode === '') {
+            return null;
+        }
+        $stmt = $this->pdo->prepare(
+            "SELECT `id`, `guest_email`, `access_code_hash`
+             FROM `support_tickets`
+             WHERE `ticket_ref` = :ref AND `user_id` IS NULL
+             LIMIT 1"
+        );
+        $stmt->execute([':ref' => $cleanRef]);
+        $row = $stmt->fetch();
+        if (!$row || empty($row['access_code_hash'])) {
+            return null;
+        }
+        if (strtolower((string) $row['guest_email']) !== strtolower($cleanEmail)) {
+            return null;
+        }
+        if (!hash_equals((string) $row['access_code_hash'], hash('sha256', $cleanCode))) {
+            return null;
+        }
+        return $this->findById((int) $row['id']);
+    }
+
+    public function addGuestReply(
+        int $ticketId,
+        string $message,
+        ?array $attachmentFile = null,
+        ?string $storageBaseDir = null,
+        bool $requireHttpUpload = true
+    ): void {
+        $ticket = $this->findById($ticketId);
+        if (!$ticket || $ticket['user_id'] !== null) {
+            throw new RuntimeException('Guest ticket not found.');
+        }
+        if ((string) $ticket['status'] === 'closed') {
+            throw new RuntimeException('Closed tickets cannot receive replies.');
+        }
+        $cleanMsg = Sanitizer::cleanText($message, 4000);
+        if (mb_strlen($cleanMsg) < 2) {
+            throw new RuntimeException('Reply message cannot be empty.');
+        }
+        $attPath = $this->storeOptionalAttachment($attachmentFile, $storageBaseDir, $requireHttpUpload);
+
+        $this->pdo->prepare(
+            "INSERT INTO `support_ticket_messages` (`ticket_id`, `sender_user_id`, `sender_role`, `is_internal`, `message`, `attachment_path`)
+             VALUES (:tid, NULL, :role, 0, :msg, :att)"
+        )->execute([
+            ':tid' => $ticketId,
+            ':role' => (string) ($ticket['user_role'] ?? 'guest'),
+            ':msg' => $cleanMsg,
+            ':att' => $attPath,
+        ]);
+
+        $nextStatus = (string) $ticket['status'] === 'waiting_user' ? 'in_progress' : (string) $ticket['status'];
+        $this->pdo->prepare("UPDATE `support_tickets` SET `status` = :st, `last_activity_at` = NOW() WHERE `id` = :id")
+            ->execute([':st' => $nextStatus, ':id' => $ticketId]);
     }
 
     /**
@@ -354,7 +533,7 @@ final class SupportService
         if ($actorId <= 0) {
             return false;
         }
-        if ((int) ($ticket['user_id'] ?? 0) === $actorId) {
+        if (!empty($ticket['user_id']) && (int) $ticket['user_id'] === $actorId) {
             return true;
         }
         if ($actorRole === 'superadmin') {
@@ -385,14 +564,19 @@ final class SupportService
         $stmt = $this->pdo->prepare(
             "SELECT t.*,
                     sc.`name` AS `category_name`,
-                    u.`full_name` AS `user_name`, u.`email` AS `user_email`,
-                    COALESCE(p.`display_name`, u.`full_name`) AS `display_name`,
+                    COALESCE(u.`full_name`, t.`guest_name`, 'Guest User') AS `user_name`,
+                    COALESCE(u.`email`, t.`guest_email`, '') AS `user_email`,
+                    COALESCE(p.`display_name`, u.`full_name`, t.`guest_name`, 'Guest User') AS `display_name`,
                     p.`username` AS `username`,
-                    loc_c.`name` AS `city_name`, loc_s.`name` AS `state_name`,
+                    COALESCE(loc_c.`name`, t.`guest_city_name`) AS `city_name`,
+                    loc_s.`name` AS `state_name`,
                     pt.`partner_name` AS `assigned_partner_name`,
-                    staff.`full_name` AS `assigned_staff_name`
+                    staff.`full_name` AS `assigned_staff_name`,
+                    TIMESTAMPDIFF(HOUR, t.`created_at`, NOW()) AS `age_hours`,
+                    TIMESTAMPDIFF(MINUTE, t.`created_at`, NOW()) AS `age_minutes`,
+                    GREATEST(0, TIMESTAMPDIFF(MINUTE, t.`sla_deadline_at`, NOW())) AS `overdue_minutes`
              FROM `support_tickets` t
-             INNER JOIN `users` u ON u.`id` = t.`user_id`
+             LEFT JOIN `users` u ON u.`id` = t.`user_id`
              LEFT JOIN `profiles` p ON p.`user_id` = t.`user_id`
              LEFT JOIN `support_categories` sc ON sc.`id` = t.`category_id`
              LEFT JOIN `locations` loc_c ON loc_c.`id` = t.`city_id`
@@ -650,7 +834,7 @@ final class SupportService
         ]);
 
         // Notify requester strictly on public replies or resolved/closed transitions
-        if ($msg !== '' && $isInternal === 0) {
+        if ($msg !== '' && $isInternal === 0 && !empty($ticket['user_id'])) {
             $this->notifications->send(
                 (int) $ticket['user_id'],
                 'support_reply',
@@ -877,11 +1061,13 @@ final class SupportService
             $params[':fpid'] = (int) $filters['partner_id'];
         }
         if (!empty($filters['user_q'])) {
-            $where[] = "(u.`full_name` LIKE :uq1 OR u.`email` LIKE :uq2 OR t.`subject` LIKE :uq3)";
+            $where[] = "(u.`full_name` LIKE :uq1 OR u.`email` LIKE :uq2 OR t.`guest_name` LIKE :uq3 OR t.`guest_email` LIKE :uq4 OR t.`subject` LIKE :uq5)";
             $like = '%' . trim((string) $filters['user_q']) . '%';
             $params[':uq1'] = $like;
             $params[':uq2'] = $like;
             $params[':uq3'] = $like;
+            $params[':uq4'] = $like;
+            $params[':uq5'] = $like;
         }
         if (!empty($filters['priority']) && isset(self::PRIORITIES[$filters['priority']])) {
             $where[] = "t.`priority` = :fprio";
@@ -903,12 +1089,13 @@ final class SupportService
         $listStmt = $this->pdo->prepare(
             "SELECT t.*,
                     sc.`name` AS `category_name`,
-                    u.`full_name` AS `user_name`,
-                    loc_c.`name` AS `city_name`,
+                    COALESCE(u.`full_name`, t.`guest_name`, 'Guest User') AS `user_name`,
+                    COALESCE(loc_c.`name`, t.`guest_city_name`) AS `city_name`,
                     pt.`partner_name` AS `assigned_partner_name`,
-                    TIMESTAMPDIFF(HOUR, t.`created_at`, NOW()) AS `age_hours`
+                    TIMESTAMPDIFF(HOUR, t.`created_at`, NOW()) AS `age_hours`,
+                    GREATEST(0, TIMESTAMPDIFF(MINUTE, t.`sla_deadline_at`, NOW())) AS `overdue_minutes`
              FROM `support_tickets` t
-             INNER JOIN `users` u ON u.`id` = t.`user_id`
+             LEFT JOIN `users` u ON u.`id` = t.`user_id`
              LEFT JOIN `support_categories` sc ON sc.`id` = t.`category_id`
              LEFT JOIN `locations` loc_c ON loc_c.`id` = t.`city_id`
              LEFT JOIN `partners` pt ON pt.`id` = t.`assigned_partner_id`
@@ -931,6 +1118,45 @@ final class SupportService
             ],
             'items' => $listStmt->fetchAll() ?: [],
         ];
+    }
+
+    /**
+     * City-wise support ticket breakdown scoped strictly to actor territory or global Superadmin.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function cityBreakdown(array $actor): array
+    {
+        if (!$this->tablesExist()) {
+            return [];
+        }
+        $ctx = (new TerritoryScopeService($this->pdo))->contextForUser($actor);
+        $scopeSql = "1=1";
+        $params = [];
+        if (!$ctx['is_global']) {
+            if ($ctx['partner_status'] !== 'active' || $ctx['partner_id'] === null) {
+                return [];
+            }
+            $scopeSql = "t.`assigned_partner_id` = :spid";
+            $params[':spid'] = (int) $ctx['partner_id'];
+        }
+        $stmt = $this->pdo->prepare(
+            "SELECT COALESCE(loc.`id`, 0) AS `city_id`,
+                    COALESCE(loc.`name`, NULLIF(t.`guest_city_name`, ''), 'Unassigned City') AS `city_name`,
+                    COUNT(*) AS `total_tickets`,
+                    SUM(CASE WHEN t.`status` IN ('open', 'assigned') THEN 1 ELSE 0 END) AS `open_tickets`,
+                    SUM(CASE WHEN t.`status` IN ('in_progress', 'waiting_user') THEN 1 ELSE 0 END) AS `in_progress_tickets`,
+                    SUM(CASE WHEN t.`status` = 'escalated' OR t.`is_escalated` = 1 THEN 1 ELSE 0 END) AS `escalated_tickets`,
+                    SUM(CASE WHEN t.`status` IN ('open','assigned','in_progress','waiting_user','escalated') AND t.`sla_deadline_at` <= NOW() THEN 1 ELSE 0 END) AS `overdue_tickets`,
+                    SUM(CASE WHEN t.`status` IN ('resolved', 'closed') THEN 1 ELSE 0 END) AS `resolved_tickets`
+             FROM `support_tickets` t
+             LEFT JOIN `locations` loc ON loc.`id` = t.`city_id`
+             WHERE {$scopeSql}
+             GROUP BY COALESCE(loc.`id`, 0), COALESCE(loc.`name`, NULLIF(t.`guest_city_name`, ''), 'Unassigned City')
+             ORDER BY `total_tickets` DESC, `city_name` ASC"
+        );
+        $stmt->execute($params);
+        return $stmt->fetchAll() ?: [];
     }
 
     private function storeOptionalAttachment(?array $file, ?string $storageBaseDir, bool $requireHttpUpload): ?string

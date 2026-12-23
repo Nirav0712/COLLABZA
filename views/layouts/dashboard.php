@@ -188,6 +188,7 @@ use App\Core\Auth;
                                     ['label' => 'Add Partner', 'url' => '/admin/partners/create', 'show' => $canPerm('partners.manage'), 'active' => $cur === '/admin/partners/create'],
                                     ['label' => 'Partner Staff', 'url' => '/admin/partner-staff', 'show' => $canPerm('partner_staff.manage'), 'active' => $cur === '/admin/partner-staff'],
                                     ['label' => 'Territory Management', 'url' => '/admin/territories', 'show' => $canPerm('territories.manage'), 'active' => $cur === '/admin/territories'],
+                                    ['label' => 'Gujarat Cities & Acquisition', 'url' => '/admin/cities', 'show' => $canPerm('locations.view'), 'active' => $cur === '/admin/cities'],
                                     ['label' => 'Countries / States / Cities', 'url' => '/admin/locations?type=city', 'show' => $canPerm('locations.view'), 'active' => $cur === '/admin/locations' && ($qParams['type'] ?? '') !== ''],
                                     ['label' => 'Location Management', 'url' => '/admin/locations', 'show' => $canPerm('locations.view'), 'active' => $cur === '/admin/locations' && ($qParams['type'] ?? '') === ''],
                                 ],

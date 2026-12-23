@@ -132,3 +132,29 @@
         </div>
     <?php endif; ?>
 </div>
+
+<?php if (!empty($cityBreakdown)): ?>
+    <div class="card">
+        <h2 style="margin:0 0 12px;font-size:1.12rem;">City-Wise Support Ticket Report</h2>
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr><th>City</th><th>Total</th><th>Open / Assigned</th><th>In Progress</th><th>Overdue</th><th>Escalated</th><th>Resolved / Closed</th></tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($cityBreakdown as $cb): ?>
+                        <tr>
+                            <td><strong><?= e((string) $cb['city_name']) ?></strong></td>
+                            <td><?= (int) $cb['total_tickets'] ?></td>
+                            <td><?= (int) $cb['open_tickets'] ?></td>
+                            <td><?= (int) $cb['in_progress_tickets'] ?></td>
+                            <td><?= (int) $cb['overdue_tickets'] ?></td>
+                            <td><?= (int) $cb['escalated_tickets'] ?></td>
+                            <td><?= (int) $cb['resolved_tickets'] ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    </div>
+<?php endif; ?>

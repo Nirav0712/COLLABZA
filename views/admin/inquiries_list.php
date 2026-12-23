@@ -42,14 +42,15 @@
     <?php else: ?>
         <div class="table-wrap">
             <table class="data-table">
-                <thead><tr><th>Reference</th><th>Sender</th><th>Type</th><th>Subject</th><th>City</th><th>Status</th><th>Submitted</th><th>Action</th></tr></thead>
+                <thead><tr><th>Reference</th><th>Sender &amp; User Type</th><th>Category</th><th>Subject</th><th>City</th><th>Status</th><th>Submitted</th><th>Action</th></tr></thead>
                 <tbody>
                     <?php foreach ($inquiries as $inq): ?>
                         <tr>
                             <td><code><?= e((string) $inq['inquiry_ref']) ?></code></td>
                             <td>
                                 <strong><?= e((string) $inq['name']) ?></strong>
-                                <div class="muted" style="font-size:0.78rem;"><?= e((string) $inq['email']) ?></div>
+                                <span class="pill pill-slate" style="margin-left:4px;"><?= e(ucwords(str_replace('_', ' ', (string) ($inq['user_type'] ?? 'other')))) ?></span>
+                                <div class="muted" style="font-size:0.78rem;"><?= e((string) $inq['email']) ?><?= !empty($inq['mobile_number']) ? ' · ' . e((string) $inq['mobile_number']) : '' ?></div>
                             </td>
                             <td><?= e($types[$inq['inquiry_type']] ?? ucfirst((string) $inq['inquiry_type'])) ?></td>
                             <td><?= e((string) $inq['subject']) ?></td>

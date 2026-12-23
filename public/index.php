@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Controllers\Admin\AdminBlogController;
+use App\Controllers\Admin\AdminCitiesController;
 use App\Controllers\Admin\AdminCmsController;
 use App\Controllers\Admin\AdminDistributionController;
 use App\Controllers\Admin\AdminFranchiseController;
@@ -18,6 +19,7 @@ use App\Controllers\Admin\AdminSystemController;
 use App\Controllers\AuthController;
 use App\Controllers\BlogController;
 use App\Controllers\BrandRequirementController;
+use App\Controllers\CityDirectoryController;
 use App\Controllers\ConversationController;
 use App\Controllers\CreatorRankingController;
 use App\Controllers\CustomServiceRequestController;
@@ -301,19 +303,26 @@ $router->get('/blog', [BlogController::class, 'index']);
 $router->get('/blog/{slug}', [BlogController::class, 'show']);
 $router->get('/sitemap.xml', [BlogController::class, 'sitemap']);
 
+$router->get('/cities', [CityDirectoryController::class, 'index']);
+
 $router->get('/contact', [InquiryController::class, 'show']);
 $router->post('/contact', [InquiryController::class, 'submit'], [CsrfMiddleware::class]);
+$router->post('/contact/inquiry', [InquiryController::class, 'submit'], [CsrfMiddleware::class]);
+$router->post('/contact/support', [InquiryController::class, 'submitSupport'], [CsrfMiddleware::class]);
 
 $router->get('/support', [SupportController::class, 'publicLanding']);
+$router->post('/support/ticket/verify', [SupportController::class, 'verifyGuestTicket'], [CsrfMiddleware::class]);
 $router->get('/support/ticket/{reference}', [SupportController::class, 'byReference']);
+$router->post('/support/ticket/{reference}/verify', [SupportController::class, 'verifyGuestTicket'], [CsrfMiddleware::class]);
+$router->post('/support/ticket/{reference}/reply', [SupportController::class, 'guestReply'], [CsrfMiddleware::class]);
 $router->get('/dashboard/support', [SupportController::class, 'dashboardIndex'], [AuthMiddleware::class]);
 $router->post('/dashboard/support/store', [SupportController::class, 'store'], [AuthMiddleware::class, CsrfMiddleware::class]);
 $router->get('/dashboard/support/{id}', [SupportController::class, 'detail'], [AuthMiddleware::class]);
 $router->post('/dashboard/support/{id}/reply', [SupportController::class, 'reply'], [AuthMiddleware::class, CsrfMiddleware::class]);
 $router->post('/dashboard/support/{id}/reopen', [SupportController::class, 'reopen'], [AuthMiddleware::class, CsrfMiddleware::class]);
 
-$router->get('/private/support/ticket/{id}', [PrivateFileController::class, 'supportTicketAttachment'], [AuthMiddleware::class]);
-$router->get('/private/support/message/{id}', [PrivateFileController::class, 'supportMessageAttachment'], [AuthMiddleware::class]);
+$router->get('/private/support/ticket/{id}', [PrivateFileController::class, 'supportTicketAttachment']);
+$router->get('/private/support/message/{id}', [PrivateFileController::class, 'supportMessageAttachment']);
 $router->get('/private/inquiries/{id}', [PrivateFileController::class, 'inquiryAttachment'], [AdminOnlyMiddleware::class, $adminPerm('inquiries.view')]);
 
 $router->get('/admin/support', [AdminSupportController::class, 'index'], [AdminOnlyMiddleware::class, $adminPerm('support.view')]);
@@ -322,6 +331,12 @@ $router->post('/admin/support/categories/save', [AdminSupportController::class, 
 $router->get('/admin/support/{id}', [AdminSupportController::class, 'detail'], [AdminOnlyMiddleware::class, $adminPerm('support.view')]);
 $router->post('/admin/support/{id}/update', [AdminSupportController::class, 'update'], [AdminOnlyMiddleware::class, $adminPerm('support.reply'), CsrfMiddleware::class]);
 $router->post('/admin/support/{id}/reassign', [AdminSupportController::class, 'reassign'], [AdminOnlyMiddleware::class, $adminPerm('support.manage'), CsrfMiddleware::class]);
+
+$router->get('/admin/cities', [AdminCitiesController::class, 'index'], [AdminOnlyMiddleware::class, $adminPerm('locations.view')]);
+$router->post('/admin/cities/create', [AdminCitiesController::class, 'create'], [AdminOnlyMiddleware::class, $adminPerm('locations.manage'), CsrfMiddleware::class]);
+$router->post('/admin/cities/{id}/toggle', [AdminCitiesController::class, 'toggleAcquisition'], [AdminOnlyMiddleware::class, $adminPerm('locations.manage'), CsrfMiddleware::class]);
+$router->post('/admin/cities/{id}/update', [AdminCitiesController::class, 'update'], [AdminOnlyMiddleware::class, $adminPerm('locations.manage'), CsrfMiddleware::class]);
+$router->post('/admin/cities/{id}/partner', [AdminCitiesController::class, 'assignPartner'], [AdminOnlyMiddleware::class, $adminPerm('territories.manage'), CsrfMiddleware::class]);
 
 $router->get('/admin/inquiries', [AdminInquiryController::class, 'index'], [AdminOnlyMiddleware::class, $adminPerm('inquiries.view')]);
 $router->get('/admin/inquiries/{id}', [AdminInquiryController::class, 'detail'], [AdminOnlyMiddleware::class, $adminPerm('inquiries.view')]);

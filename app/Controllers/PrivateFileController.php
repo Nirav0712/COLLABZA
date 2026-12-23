@@ -8,6 +8,7 @@ use App\Core\Auth;
 use App\Core\Bootstrap;
 use App\Core\Request;
 use App\Core\Response;
+use App\Core\Session;
 use App\Core\Uploader;
 use App\Core\View;
 use App\Models\PaymentModel;
@@ -125,7 +126,18 @@ final class PrivateFileController
         $actor = Auth::user();
         $svc = new SupportService(Bootstrap::db());
         $ticket = $svc->findById($ticketId);
-        if (!$actor || !$ticket || !$svc->canAccessTicket($actor, $ticket) || empty($ticket['attachment_path'])) {
+        if (!$ticket || empty($ticket['attachment_path'])) {
+            Response::html(View::renderSafeError(403, 'Access Denied', 'You do not have permission to view this support attachment.'), 403);
+            return;
+        }
+        $allowed = false;
+        if ($actor !== null) {
+            $allowed = $svc->canAccessTicket($actor, $ticket);
+        } elseif ($ticket['user_id'] === null) {
+            $verified = Session::get('guest_verified_tickets', []);
+            $allowed = is_array($verified) && isset($verified[$ticketId]) && strtoupper((string) $verified[$ticketId]) === strtoupper((string) $ticket['ticket_ref']);
+        }
+        if (!$allowed) {
             Response::html(View::renderSafeError(403, 'Access Denied', 'You do not have permission to view this support attachment.'), 403);
             return;
         }
@@ -136,7 +148,7 @@ final class PrivateFileController
     {
         $msgId = (int) ($params['id'] ?? 0);
         $actor = Auth::user();
-        if (!$actor || $msgId <= 0) {
+        if ($msgId <= 0) {
             Response::html(View::renderSafeError(403, 'Access Denied', 'Unauthorized access.'), 403);
             return;
         }
@@ -149,13 +161,25 @@ final class PrivateFileController
             return;
         }
         $svc = new SupportService($pdo);
-        $ticket = $svc->findById((int) $msg['ticket_id']);
-        if (!$ticket || !$svc->canAccessTicket($actor, $ticket)) {
+        $ticketId = (int) $msg['ticket_id'];
+        $ticket = $svc->findById($ticketId);
+        if (!$ticket) {
             Response::html(View::renderSafeError(403, 'Access Denied', 'Access denied.'), 403);
             return;
         }
-        // Requesters can never access attachments on internal staff notes
-        if ((int) ($msg['is_internal'] ?? 0) === 1 && !in_array((string) $actor['role'], ['admin', 'superadmin'], true)) {
+        $allowed = false;
+        if ($actor !== null) {
+            $allowed = $svc->canAccessTicket($actor, $ticket);
+        } elseif ($ticket['user_id'] === null) {
+            $verified = Session::get('guest_verified_tickets', []);
+            $allowed = is_array($verified) && isset($verified[$ticketId]) && strtoupper((string) $verified[$ticketId]) === strtoupper((string) $ticket['ticket_ref']);
+        }
+        if (!$allowed) {
+            Response::html(View::renderSafeError(403, 'Access Denied', 'Access denied.'), 403);
+            return;
+        }
+        // Requesters & guests can never access attachments on internal staff notes
+        if ((int) ($msg['is_internal'] ?? 0) === 1 && ($actor === null || !in_array((string) $actor['role'], ['admin', 'superadmin'], true))) {
             Response::html(View::renderSafeError(403, 'Access Denied', 'Internal staff note attachments are restricted.'), 403);
             return;
         }

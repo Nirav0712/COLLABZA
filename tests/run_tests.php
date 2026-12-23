@@ -60,6 +60,7 @@ use App\Services\ConversationService;
 use App\Services\CategoryMasterSyncService;
 use App\Services\CustomServiceRequestService;
 use App\Services\FollowerService;
+use App\Services\GujaratCityService;
 use App\Services\HtmlSanitizerService;
 use App\Services\InquiryService;
 use App\Services\KycService;
@@ -319,6 +320,7 @@ assertTrue(filesize($rootDir . '/database/migrations/009_phase10_franchise_locat
 assertTrue(filesize($rootDir . '/database/migrations/010_phase11_category_master_multiservice_portfolios.sql') > 500, 'Migration 010 exists and is populated');
 assertTrue(filesize($rootDir . '/database/migrations/011_phase12_social_platforms_and_custom_icons.sql') > 300, 'Migration 011 exists and is populated');
 assertTrue(filesize($rootDir . '/database/migrations/012_phase12_cms_legal_blogs_support_inquiries.sql') > 2000, 'Migration 012 exists and is populated');
+assertTrue(filesize($rootDir . '/database/migrations/013_phase12_1_cities_contact_support.sql') > 1500, 'Migration 013 exists and is populated');
 assertTrue(filesize($rootDir . '/database/seeds/001_initial_seed.sql') > 1000, 'Initial seed file exists and is populated');
 assertTrue(filesize($rootDir . '/database/schema.sql') > 5000, 'Standalone schema.sql export exists and is populated');
 
@@ -356,23 +358,27 @@ $validRoutePaths = [
     '/admin/territories', '/admin/territories/assign', '/admin/territories/transfer', '/admin/territories/reassign-user',
     '/admin/partner-staff', '/admin/partner-staff/store',
     '/admin/partner-memberships', '/admin/partner-payments', '/admin/partner-reports', '/admin/partner-reports/export', '/admin/partner-logs',
-    '/terms', '/privacy', '/cookie-policy', '/blog', '/sitemap.xml', '/contact', '/support',
+    '/terms', '/privacy', '/cookie-policy', '/blog', '/sitemap.xml', '/cities', '/contact', '/contact/inquiry', '/contact/support', '/support', '/support/ticket/verify',
     '/dashboard/support', '/dashboard/support/store',
     '/admin/support', '/admin/support/categories', '/admin/support/categories/save',
+    '/admin/cities', '/admin/cities/create',
     '/admin/inquiries',
     '/admin/cms', '/admin/cms/preview', '/admin/cms/save', '/admin/legal', '/admin/footer',
     '/admin/blogs', '/admin/blogs/save',
     '/media/payment-qr',
     '/health', '/favicon.ico', '/favicon.svg',
 ];
-$validPrefixes = ['/creators/', '/brands/', '/blog/', '/support/ticket/', '/dashboard/support/', '/private/support/', '/private/inquiries/', '/brand/requirements/', '/brand/quotations/', '/creator/membership/pay/', '/creator/leads/', '/creator/quotations/', '/conversations/', '/follow/', '/unfollow/', '/follow-requests/', '/followers/', '/collaborations/', '/reviews/', '/notifications/', '/private/payments/', '/private/kyc/', '/private/requirements/', '/admin/payments/', '/admin/kyc/', '/admin/packages/', '/admin/ranking-tiers/', '/admin/rankings/', '/admin/requirements/', '/admin/reviews/', '/admin/users/', '/admin/admins/', '/admin/roles/', '/admin/conversations/', '/admin/categories/', '/admin/subcategories/', '/admin/custom-services/', '/admin/portfolio-config/', '/admin/locations/', '/admin/partners/', '/admin/support/', '/admin/inquiries/', '/admin/cms/', '/admin/blogs/'];
+$validPrefixes = ['/creators/', '/brands/', '/blog/', '/support/ticket/', '/dashboard/support/', '/private/support/', '/private/inquiries/', '/brand/requirements/', '/brand/quotations/', '/creator/membership/pay/', '/creator/leads/', '/creator/quotations/', '/conversations/', '/follow/', '/unfollow/', '/follow-requests/', '/followers/', '/collaborations/', '/reviews/', '/notifications/', '/private/payments/', '/private/kyc/', '/private/requirements/', '/admin/payments/', '/admin/kyc/', '/admin/packages/', '/admin/ranking-tiers/', '/admin/rankings/', '/admin/requirements/', '/admin/reviews/', '/admin/users/', '/admin/admins/', '/admin/roles/', '/admin/conversations/', '/admin/categories/', '/admin/subcategories/', '/admin/custom-services/', '/admin/portfolio-config/', '/admin/locations/', '/admin/cities/', '/admin/partners/', '/admin/support/', '/admin/inquiries/', '/admin/cms/', '/admin/blogs/'];
 $viewSmokeCases = [
     ['public/home', ['currentPath' => '/', 'categories' => [], 'featuredCreators' => [], 'packages' => []], 'layouts/main'],
     ['public/legal', ['currentPath' => '/terms', 'doc' => ['title' => 'Terms & Conditions', 'subtitle' => 'Sub', 'body_html' => '<p>Terms</p>'], 'version' => 'v1.0', 'effectiveDate' => 'Pending Owner Review'], 'layouts/main'],
     ['public/blog_index', ['currentPath' => '/blog', 'filters' => [], 'categories' => [], 'featured' => [], 'posts' => [], 'total' => 0, 'page' => 1, 'pages' => 1], 'layouts/main'],
     ['public/blog_detail', ['currentPath' => '/blog', 'post' => ['id' => 1, 'slug' => 'sample', 'title' => 'Sample', 'author_name' => 'Team', 'content_html' => '<p>Body</p>'], 'articleUrl' => 'http://127.0.0.1:8080/blog/sample', 'related' => []], 'layouts/main'],
-    ['public/contact', ['currentPath' => '/contact', 'inquiryTypes' => InquiryService::INQUIRY_TYPES], 'layouts/main'],
+    ['public/cities', ['currentPath' => '/cities', 'search' => '', 'cities' => []], 'layouts/main'],
+    ['public/contact', ['currentPath' => '/contact', 'authUser' => null, 'registeredCityName' => '', 'profileCityId' => 0, 'inquiryTypes' => InquiryService::INQUIRY_TYPES, 'userTypes' => InquiryService::USER_TYPES, 'supportCategories' => [], 'supportPriorities' => SupportService::PRIORITIES, 'supportModules' => SupportService::RELATED_MODULES, 'supportGuestRoles' => SupportService::GUEST_ROLES, 'cities' => [], 'createdTicketNotice' => null], 'layouts/main'],
     ['public/support_landing', ['currentPath' => '/support', 'categories' => []], 'layouts/main'],
+    ['public/support_ticket_guest', ['currentPath' => '/support', 'ticketRef' => 'CZT-TEST', 'ticket' => null, 'messages' => [], 'statuses' => SupportService::STATUSES], 'layouts/main'],
+    ['admin/cities', ['currentPath' => '/admin/cities', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'filters' => [], 'summary' => [], 'cities' => [], 'partners' => []], 'layouts/dashboard'],
     ['shared/support_tickets', ['currentPath' => '/dashboard/support', 'user' => ['id' => 1, 'role' => 'creator'], 'profile' => [], 'categories' => [], 'priorities' => SupportService::PRIORITIES, 'modules' => SupportService::RELATED_MODULES, 'statuses' => SupportService::STATUSES, 'tickets' => []], 'layouts/dashboard'],
     ['shared/support_ticket_detail', ['currentPath' => '/dashboard/support', 'user' => ['id' => 1, 'role' => 'creator'], 'profile' => [], 'ticket' => ['id' => 1, 'ticket_ref' => 'CZT-1', 'status' => 'open', 'priority' => 'medium', 'subject' => 'Test', 'description' => 'Desc', 'created_at' => '2026-12-23', 'assigned_queue' => 'superadmin'], 'messages' => [], 'statuses' => SupportService::STATUSES], 'layouts/dashboard'],
     ['admin/cms', ['currentPath' => '/admin/cms', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'pageKey' => 'home', 'pageLabels' => CmsService::PAGE_LABELS, 'sections' => [], 'revisions' => [], 'revSectionId' => 0], 'layouts/dashboard'],
@@ -2217,19 +2223,29 @@ if (in_array('--mysql', $argv ?? [], true)) {
     $p12CleanupBlogs = [];
     $p12CleanupInq = [];
     $p12CleanupCmsIds = [];
+    $p12CleanupGuestTicketIds = [];
+    $restoreCityAcq = [];
     try {
         $superIdFull = (int) $mysqlPdo->query("SELECT `id` FROM `users` WHERE `role` = 'superadmin' LIMIT 1")->fetchColumn();
         $citiesList = (new LocationModel($mysqlPdo))->activeCities();
         $city1 = (int) ($citiesList[0]['id'] ?? 1);
         $city2 = (int) ($citiesList[1]['id'] ?? $city1);
+        $citySvc = new GujaratCityService($mysqlPdo);
+        foreach ([$city1, $city2] as $cidRestore) {
+            if ($cidRestore > 0) {
+                $restoreCityAcq[$cidRestore] = (int) ($mysqlPdo->query("SELECT `is_acquired` FROM `locations` WHERE `id` = {$cidRestore} LIMIT 1")->fetchColumn() ?: 0);
+            }
+        }
         $catIdFull = (int) $mysqlPdo->query("SELECT `id` FROM `categories` WHERE `is_active` = 1 LIMIT 1")->fetchColumn();
         $uModelFull = new UserModel($mysqlPdo);
 
-        // 1. Header vs Footer Isolation + TDC Attribution + No Tech Stack Leakage
+        // 1. Header vs Footer Isolation + Contact Us + Cities Link + TDC Attribution + No Tech Stack Leakage
         $navHtmlCheck = View::render('partials/navbar', ['currentPath' => '/'], null);
         $footerHtmlCheck = View::render('partials/footer', [], null);
         assertTrue(
+            str_contains($navHtmlCheck, '/contact') &&
             !str_contains($navHtmlCheck, '/blog') &&
+            str_contains($footerHtmlCheck, '/cities') &&
             str_contains($footerHtmlCheck, '/blog') &&
             str_contains($footerHtmlCheck, '/terms') &&
             str_contains($footerHtmlCheck, '/privacy') &&
@@ -2239,7 +2255,7 @@ if (in_array('--mysql', $argv ?? [], true)) {
             str_contains($footerHtmlCheck, 'Developed by') &&
             str_contains($footerHtmlCheck, 'TDC') &&
             !str_contains($footerHtmlCheck, 'Built on PHP'),
-            'Phase 12: Header omits Blogs, Footer includes Legal/Blog/Support/Inquiry links, Developed by TDC, and hides technical stack'
+            'Phase 12/12.1: Header includes Contact Us & omits Blogs; Footer includes Acquired Cities/Blogs/Legal/Support/Contact Us, Developed by TDC, and hides technical stack'
         );
 
         // 2. Legal Registration Consent Separation & Policy Versioning
@@ -2372,6 +2388,7 @@ if (in_array('--mysql', $argv ?? [], true)) {
         ]);
         $p12CleanupPartners[] = $partner1Id;
         $partnerSvc->assignTerritories($superIdFull, $partner1Id, [$city1], 100, 'Assign city1 for support routing QA');
+        $citySvc->setAcquisition($superIdFull, $city1, true, 'Acquired for routing QA');
 
         $supSvc = new SupportService($mysqlPdo);
         $supCatId = (int) $mysqlPdo->query("SELECT `id` FROM `support_categories` WHERE `is_active` = 1 ORDER BY `id` ASC LIMIT 1")->fetchColumn();
@@ -2466,8 +2483,8 @@ if (in_array('--mysql', $argv ?? [], true)) {
             $loadedInq !== null &&
             str_starts_with((string) $loadedInq['inquiry_ref'], 'CZI-') &&
             $loadedInq['status'] === 'responded' &&
-            count($inqNotes) === 1,
-            'Phase 12: Contact inquiry submits cleanly, routes to Superadmin, updates status, and records internal history'
+            count($inqNotes) >= 2,
+            'Phase 12: Contact inquiry submits cleanly, routes to Superadmin, updates status, and records assignment & internal history'
         );
 
         // 6. Verify Partner Admin sidebar hides CMS/Blogs/Inquiries/Legal while showing Support Tickets
@@ -2497,7 +2514,150 @@ if (in_array('--mysql', $argv ?? [], true)) {
             !str_contains($paSidebarHtml, '/admin/legal'),
             'Phase 12: Sidebar RBAC hides Website CMS, Blogs, Legal Pages, and Inquiries from non-Superadmin Partner Admin'
         );
+
+        // 7. Phase 12.1 Integration Suite: Dual Contact Forms, Guest Support Verification, Unacquired-City Fallback, Gujarat City Directory & Live Counts
+        $citySvc->setAcquisition($superIdFull, $city2, false);
+        $partnerSvc->assignTerritories($superIdFull, $partner1Id, [$city2], 100, 'Territory exists on unacquired city2');
+
+        // 7A. Gujarat Master City Coverage (35+ normalized cities) + Public Directory Visibility & Privacy
+        $gujAdmin = $citySvc->adminCityDashboard();
+        $pubCitiesBefore = $citySvc->publicDirectory();
+        $pubNames = array_column($pubCitiesBefore, 'name');
+        $city1Name = (string) ($mysqlPdo->query("SELECT `name` FROM `locations` WHERE `id` = {$city1}")->fetchColumn() ?: '');
+        $city2Name = (string) ($mysqlPdo->query("SELECT `name` FROM `locations` WHERE `id` = {$city2}")->fetchColumn() ?: '');
+        $pubDirHtml = View::render('public/cities', ['currentPath' => '/cities', 'search' => '', 'cities' => $pubCitiesBefore], 'layouts/main');
+
+        // Find city1 card counts in publicDirectory
+        $city1Card = null;
+        foreach ($pubCitiesBefore as $pc) {
+            if ((int) $pc['id'] === $city1) {
+                $city1Card = $pc;
+                break;
+            }
+        }
+        assertTrue(
+            (int) ($gujAdmin['summary']['total_cities'] ?? 0) >= 35 &&
+            in_array($city1Name, $pubNames, true) &&
+            !in_array($city2Name, $pubNames, true) &&
+            $city1Card !== null &&
+            (int) $city1Card['creators_count'] >= 1 &&
+            !str_contains($pubDirHtml, 'maps.google') &&
+            !str_contains($pubDirHtml, '<iframe') &&
+            !str_contains($pubDirHtml, '@collabza.local'),
+            'Phase 12.1: Gujarat directory includes 35+ master cities, hides unacquired cities, renders live DB counts with zero maps or private emails'
+        );
+
+        // 7B. Unacquired city routes directly to Superadmin even if partner_territories row exists; Guest support PIN verification & internal-note isolation
+        $guestCreatorTicket = $supSvc->createTicket(null, [
+            'guest_name' => 'Guest Creator ' . $p12FullSuffix,
+            'guest_email' => 'guest_sup_' . strtolower($p12FullSuffix) . '@example.com',
+            'user_role' => 'creator',
+            'city_id' => $city2, // Unacquired -> MUST fall back to Superadmin
+            'category_id' => $supCatId,
+            'subject' => 'Guest Support Unacquired City ' . $p12FullSuffix,
+            'description' => 'Verifying guest support submission and unacquired city fallback.',
+            'priority' => 'normal',
+        ], null, null, false);
+        $p12CleanupGuestTicketIds[] = $guestCreatorTicket['id'];
+
+        $guestTicketLoaded = $supSvc->findById($guestCreatorTicket['id']);
+        $supSvc->staffAction($superActor, $guestCreatorTicket['id'], ['message' => 'Internal triage note only', 'is_internal' => '1', 'status' => 'in_progress'], null, null, '127.0.0.1', false);
+        $supSvc->staffAction($superActor, $guestCreatorTicket['id'], ['message' => 'Public Superadmin response', 'is_internal' => '0', 'status' => 'waiting_user'], null, null, '127.0.0.1', false);
+
+        $badGuestAuth = $supSvc->verifyGuestAccess($guestCreatorTicket['ticket_ref'], 'wrong@example.com', (string) $guestCreatorTicket['guest_access_code']);
+        $badGuestCode = $supSvc->verifyGuestAccess($guestCreatorTicket['ticket_ref'], 'guest_sup_' . strtolower($p12FullSuffix) . '@example.com', 'WRONGCOD');
+        $okGuestAuth = $supSvc->verifyGuestAccess($guestCreatorTicket['ticket_ref'], 'guest_sup_' . strtolower($p12FullSuffix) . '@example.com', (string) $guestCreatorTicket['guest_access_code']);
+        $supSvc->addGuestReply($guestCreatorTicket['id'], 'Guest follow-up reply message', null, null, false);
+        $guestPublicMsgs = $supSvc->messagesForTicket($guestCreatorTicket['id'], false);
+
+        assertTrue(
+            $guestTicketLoaded !== null &&
+            $guestTicketLoaded['user_id'] === null &&
+            $guestTicketLoaded['assigned_queue'] === 'superadmin' &&
+            $guestTicketLoaded['assigned_partner_id'] === null &&
+            !empty($guestCreatorTicket['guest_access_code']) &&
+            $badGuestAuth === null &&
+            $badGuestCode === null &&
+            $okGuestAuth !== null &&
+            count($guestPublicMsgs) === 2,
+            'Phase 12.1: Unacquired city falls back directly to Superadmin, guest support enforces email+PIN verification, hides internal notes, and accepts guest replies'
+        );
+
+        // 7C. Deactivating city preserves existing historical users & tickets while hiding city from /cities
+        $citySvc->setAcquisition($superIdFull, $city1, false);
+        $pubAfterDeact = array_column($citySvc->publicDirectory(), 'name');
+        $tCityStillIntact = $supSvc->findById($tCityRes['id']);
+        $uWithMktStillActive = $uModelFull->findActiveWithRoleAndProfile($uWithMkt);
+        assertTrue(
+            !in_array($city1Name, $pubAfterDeact, true) &&
+            $tCityStillIntact !== null &&
+            $uWithMktStillActive !== null,
+            'Phase 12.1: Deactivating a city removes it from public /cities while preserving all historical users and support tickets'
+        );
+
+        // 7D. Contact Section A with mobile_number, user_type, honeypot rejection, and AdminDashboard KPIs
+        $inq2 = $inqSvc->submitPublic([
+            'name' => 'Brand Inquiry ' . $p12FullSuffix,
+            'email' => 'brand_inq_' . strtolower($p12FullSuffix) . '@example.com',
+            'mobile_number' => '+91 9876543210',
+            'user_type' => 'agency',
+            'inquiry_type' => 'business_collaboration',
+            'subject' => 'Agency Collaboration ' . $p12FullSuffix,
+            'city_name' => 'Surat',
+            'message' => 'Testing inquiry with optional mobile and user_type.',
+        ], '127.0.0.1', null, null, false);
+        $p12CleanupInq[] = $inq2['id'];
+        $inqSvc->updateStatusAndNotes($superIdFull, $inq2['id'], 'replied', $superIdFull, 'Replied directly by Superadmin', '127.0.0.1');
+        $inq2Loaded = $inqSvc->findById($inq2['id']);
+
+        $hpBlocked = false;
+        try {
+            $inqSvc->submitPublic([
+                'company_website_hp' => 'http://spam.example',
+                'name' => 'Spammer',
+                'email' => 'spam@example.com',
+                'subject' => 'Spam message',
+                'message' => 'Automated bot submission',
+            ], '127.0.0.1', null, null, false);
+        } catch (RuntimeException $e) {
+            $hpBlocked = true;
+        }
+
+        $adminDashData = (new AdminDashboardService($mysqlPdo))->overview();
+        $contactPageHtml = View::render('public/contact', [
+            'currentPath' => '/contact',
+            'authUser' => null,
+            'registeredCityName' => '',
+            'profileCityId' => 0,
+            'inquiryTypes' => InquiryService::INQUIRY_TYPES,
+            'userTypes' => InquiryService::USER_TYPES,
+            'supportCategories' => $supSvc->categories(true),
+            'supportPriorities' => SupportService::PRIORITIES,
+            'supportModules' => SupportService::RELATED_MODULES,
+            'supportGuestRoles' => SupportService::GUEST_ROLES,
+            'cities' => $citiesList,
+            'createdTicketNotice' => null,
+        ], 'layouts/main');
+
+        assertTrue(
+            $inq2Loaded !== null &&
+            $inq2Loaded['user_type'] === 'agency' &&
+            $inq2Loaded['mobile_number'] === '+91 9876543210' &&
+            $inq2Loaded['status'] === 'replied' &&
+            $hpBlocked &&
+            isset($adminDashData['kpis']['new_inquiries'], $adminDashData['kpis']['open_tickets'], $adminDashData['kpis']['acquired_cities'], $adminDashData['cityCreatorStats']) &&
+            str_contains($contactPageHtml, '/contact/inquiry') &&
+            str_contains($contactPageHtml, '/contact/support'),
+            'Phase 12.1: General inquiry persists user_type/mobile/replied status, blocks honeypot spam, Contact renders dual forms, and AdminDashboard aggregates live metrics'
+        );
     } finally {
+        foreach ($restoreCityAcq as $cidRestore => $origVal) {
+            $mysqlPdo->prepare("UPDATE `locations` SET `is_acquired` = :v WHERE `id` = :id")
+                ->execute([':v' => $origVal, ':id' => $cidRestore]);
+        }
+        foreach ($p12CleanupGuestTicketIds as $tid) {
+            $mysqlPdo->prepare("DELETE FROM `support_tickets` WHERE `id` = :id")->execute([':id' => $tid]);
+        }
         foreach ($p12CleanupInq as $iid) {
             $mysqlPdo->prepare("DELETE FROM `contact_inquiries` WHERE `id` = :id")->execute([':id' => $iid]);
         }

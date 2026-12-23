@@ -65,7 +65,32 @@ final class AdminDashboardService
             'total_reviews' => (int) $this->pdo->query("SELECT COUNT(*) FROM `reviews` WHERE `status` = 'published'")->fetchColumn(),
             'avg_rating' => (float) ($this->pdo->query("SELECT COALESCE(ROUND(AVG(`rating`), 2), 0) FROM `reviews` WHERE `status` = 'published'")->fetchColumn() ?: 0),
             'total_profile_views' => (int) $this->pdo->query("SELECT COUNT(*) FROM `profile_views`")->fetchColumn(),
+            'new_inquiries' => $this->safeScalar("SELECT COUNT(*) FROM `contact_inquiries` WHERE `status` = 'new'"),
+            'open_tickets' => $this->safeScalar("SELECT COUNT(*) FROM `support_tickets` WHERE `status` IN ('open', 'assigned', 'in_progress', 'waiting_user', 'escalated')"),
+            'partner_tickets' => $this->safeScalar("SELECT COUNT(*) FROM `support_tickets` WHERE `assigned_queue` = 'partner' AND `status` NOT IN ('resolved', 'closed')"),
+            'unassigned_tickets' => $this->safeScalar("SELECT COUNT(*) FROM `support_tickets` WHERE `assigned_queue` = 'superadmin' AND `status` NOT IN ('resolved', 'closed')"),
+            'overdue_tickets' => $this->safeScalar("SELECT COUNT(*) FROM `support_tickets` WHERE `status` IN ('open','assigned','in_progress','waiting_user','escalated') AND `sla_deadline_at` <= NOW()"),
+            'escalated_tickets' => $this->safeScalar("SELECT COUNT(*) FROM `support_tickets` WHERE (`status` = 'escalated' OR `is_escalated` = 1) AND `status` NOT IN ('resolved', 'closed')"),
+            'acquired_cities' => $this->safeScalar("SELECT COUNT(*) FROM `locations` WHERE `type` = 'city' AND `is_active` = 1 AND `is_acquired` = 1"),
         ];
+
+        $cityCreatorStats = [];
+        try {
+            $cityCreatorStats = $this->pdo->query(
+                "SELECT c.`id`, c.`name`, c.`is_acquired`,
+                        COUNT(DISTINCT CASE WHEN u.`role` = 'creator' AND u.`status` = 'active' THEN u.`id` END) AS `active_creators`
+                 FROM `locations` c
+                 LEFT JOIN `profiles` p ON p.`city_id` = c.`id`
+                 LEFT JOIN `users` u ON u.`id` = p.`user_id`
+                 WHERE c.`type` = 'city' AND c.`is_active` = 1
+                 GROUP BY c.`id`, c.`name`, c.`is_acquired`
+                 HAVING `active_creators` > 0 OR c.`is_acquired` = 1
+                 ORDER BY c.`is_acquired` DESC, `active_creators` DESC, c.`name` ASC
+                 LIMIT 8"
+            )->fetchAll() ?: [];
+        } catch (\Throwable $e) {
+            $cityCreatorStats = [];
+        }
 
         $trends = [
             'new_brands' => $this->countInWindow("SELECT COUNT(*) FROM `users` WHERE `role` = 'brand' AND `created_at` BETWEEN :s AND :e", $window),
@@ -82,7 +107,17 @@ final class AdminDashboardService
             'window' => $window,
             'kpis' => $kpis,
             'trends' => $trends,
+            'cityCreatorStats' => $cityCreatorStats,
         ];
+    }
+
+    private function safeScalar(string $sql): int
+    {
+        try {
+            return (int) $this->pdo->query($sql)->fetchColumn();
+        } catch (\Throwable $e) {
+            return 0;
+        }
     }
 
     /**
