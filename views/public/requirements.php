@@ -1,8 +1,15 @@
+<?php
+$rHero = $cms['hero'] ?? [];
+$rIntro = $cms['intro'] ?? [];
+?>
 <section class="page-header">
     <div class="container">
-        <span class="pill pill-amber">Staged Lead Marketplace</span>
-        <h1>Active Brand Requirements</h1>
-        <p>Requirements are distributed in configurable stages: Top 5 paid members receive immediate access, followed by Positions 6–10, remaining paid members, and free members after 24 hours.</p>
+        <span class="pill pill-amber"><?= e((string) ($rHero['extra']['badge'] ?? 'Staged Lead Marketplace')) ?></span>
+        <h1><?= e((string) ($rHero['title'] ?? 'Active Brand Requirements')) ?></h1>
+        <p><?= e((string) ($rHero['subtitle'] ?? 'Requirements are distributed in configurable stages: Top 5 paid members receive immediate access, followed by Positions 6–10, remaining paid members, and free members after 24 hours.')) ?></p>
+        <?php if (!empty($rIntro['title']) && (int) ($rIntro['is_visible'] ?? 1) === 1): ?>
+            <p class="muted" style="font-size:0.88rem;margin-top:8px;"><strong><?= e((string) $rIntro['title']) ?>:</strong> <?= e((string) ($rIntro['subtitle'] ?? '')) ?></p>
+        <?php endif; ?>
     </div>
 </section>
 

@@ -53,17 +53,22 @@ use App\Services\AdminReportExportService;
 use App\Services\AdminSettingsService;
 use App\Services\AdminTaxonomyLocationService;
 use App\Services\AdminUserService;
+use App\Services\BlogService;
+use App\Services\CmsService;
 use App\Services\ConversationContactUnlockService;
 use App\Services\ConversationService;
 use App\Services\CategoryMasterSyncService;
 use App\Services\CustomServiceRequestService;
 use App\Services\FollowerService;
+use App\Services\HtmlSanitizerService;
+use App\Services\InquiryService;
 use App\Services\KycService;
 use App\Services\LeadDistributionService;
 use App\Services\LeadEligibilityService;
 use App\Services\LinkValidatorService;
 use App\Services\LocationIntelligenceService;
 use App\Services\SocialIconService;
+use App\Services\SupportService;
 use App\Services\MembershipService;
 use App\Services\NotificationService;
 use App\Services\PartnerService;
@@ -279,6 +284,16 @@ assertTrue(
     'Phase 12: Extended platform domains validate cleanly and custom URLs render generic/custom SVG icons'
 );
 
+$sanHtml = HtmlSanitizerService::sanitize('<h2>Safe Heading</h2><p onclick="alert(1)">Hello <a href="https://example.com">link</a><a href="javascript:alert(2)">bad</a></p><script>evil()</script>');
+assertTrue(
+    str_contains($sanHtml, '<h2>Safe Heading</h2>') &&
+    !str_contains($sanHtml, '<script') &&
+    !str_contains($sanHtml, 'onclick') &&
+    !str_contains($sanHtml, 'javascript:') &&
+    str_contains($sanHtml, 'rel="noopener noreferrer"'),
+    'Phase 12: HtmlSanitizer strips scripts, event handlers, and javascript: URIs while preserving safe formatting'
+);
+
 // 6. SQLite PDO smoke test
 Database::connect(['driver' => 'sqlite', 'database' => ':memory:']);
 $pdo = Database::get();
@@ -303,6 +318,7 @@ assertTrue(filesize($rootDir . '/database/migrations/008_phase09_admin_governanc
 assertTrue(filesize($rootDir . '/database/migrations/009_phase10_franchise_location_security.sql') > 500, 'Migration 009 exists and is populated');
 assertTrue(filesize($rootDir . '/database/migrations/010_phase11_category_master_multiservice_portfolios.sql') > 500, 'Migration 010 exists and is populated');
 assertTrue(filesize($rootDir . '/database/migrations/011_phase12_social_platforms_and_custom_icons.sql') > 300, 'Migration 011 exists and is populated');
+assertTrue(filesize($rootDir . '/database/migrations/012_phase12_cms_legal_blogs_support_inquiries.sql') > 2000, 'Migration 012 exists and is populated');
 assertTrue(filesize($rootDir . '/database/seeds/001_initial_seed.sql') > 1000, 'Initial seed file exists and is populated');
 assertTrue(filesize($rootDir . '/database/schema.sql') > 5000, 'Standalone schema.sql export exists and is populated');
 
@@ -340,12 +356,32 @@ $validRoutePaths = [
     '/admin/territories', '/admin/territories/assign', '/admin/territories/transfer', '/admin/territories/reassign-user',
     '/admin/partner-staff', '/admin/partner-staff/store',
     '/admin/partner-memberships', '/admin/partner-payments', '/admin/partner-reports', '/admin/partner-reports/export', '/admin/partner-logs',
+    '/terms', '/privacy', '/cookie-policy', '/blog', '/sitemap.xml', '/contact', '/support',
+    '/dashboard/support', '/dashboard/support/store',
+    '/admin/support', '/admin/support/categories', '/admin/support/categories/save',
+    '/admin/inquiries',
+    '/admin/cms', '/admin/cms/preview', '/admin/cms/save', '/admin/legal', '/admin/footer',
+    '/admin/blogs', '/admin/blogs/save',
     '/media/payment-qr',
     '/health', '/favicon.ico', '/favicon.svg',
 ];
-$validPrefixes = ['/creators/', '/brands/', '/brand/requirements/', '/brand/quotations/', '/creator/membership/pay/', '/creator/leads/', '/creator/quotations/', '/conversations/', '/follow/', '/unfollow/', '/follow-requests/', '/followers/', '/collaborations/', '/reviews/', '/notifications/', '/private/payments/', '/private/kyc/', '/private/requirements/', '/admin/payments/', '/admin/kyc/', '/admin/packages/', '/admin/ranking-tiers/', '/admin/rankings/', '/admin/requirements/', '/admin/reviews/', '/admin/users/', '/admin/admins/', '/admin/roles/', '/admin/conversations/', '/admin/categories/', '/admin/subcategories/', '/admin/custom-services/', '/admin/portfolio-config/', '/admin/locations/', '/admin/partners/'];
+$validPrefixes = ['/creators/', '/brands/', '/blog/', '/support/ticket/', '/dashboard/support/', '/private/support/', '/private/inquiries/', '/brand/requirements/', '/brand/quotations/', '/creator/membership/pay/', '/creator/leads/', '/creator/quotations/', '/conversations/', '/follow/', '/unfollow/', '/follow-requests/', '/followers/', '/collaborations/', '/reviews/', '/notifications/', '/private/payments/', '/private/kyc/', '/private/requirements/', '/admin/payments/', '/admin/kyc/', '/admin/packages/', '/admin/ranking-tiers/', '/admin/rankings/', '/admin/requirements/', '/admin/reviews/', '/admin/users/', '/admin/admins/', '/admin/roles/', '/admin/conversations/', '/admin/categories/', '/admin/subcategories/', '/admin/custom-services/', '/admin/portfolio-config/', '/admin/locations/', '/admin/partners/', '/admin/support/', '/admin/inquiries/', '/admin/cms/', '/admin/blogs/'];
 $viewSmokeCases = [
     ['public/home', ['currentPath' => '/', 'categories' => [], 'featuredCreators' => [], 'packages' => []], 'layouts/main'],
+    ['public/legal', ['currentPath' => '/terms', 'doc' => ['title' => 'Terms & Conditions', 'subtitle' => 'Sub', 'body_html' => '<p>Terms</p>'], 'version' => 'v1.0', 'effectiveDate' => 'Pending Owner Review'], 'layouts/main'],
+    ['public/blog_index', ['currentPath' => '/blog', 'filters' => [], 'categories' => [], 'featured' => [], 'posts' => [], 'total' => 0, 'page' => 1, 'pages' => 1], 'layouts/main'],
+    ['public/blog_detail', ['currentPath' => '/blog', 'post' => ['id' => 1, 'slug' => 'sample', 'title' => 'Sample', 'author_name' => 'Team', 'content_html' => '<p>Body</p>'], 'articleUrl' => 'http://127.0.0.1:8080/blog/sample', 'related' => []], 'layouts/main'],
+    ['public/contact', ['currentPath' => '/contact', 'inquiryTypes' => InquiryService::INQUIRY_TYPES], 'layouts/main'],
+    ['public/support_landing', ['currentPath' => '/support', 'categories' => []], 'layouts/main'],
+    ['shared/support_tickets', ['currentPath' => '/dashboard/support', 'user' => ['id' => 1, 'role' => 'creator'], 'profile' => [], 'categories' => [], 'priorities' => SupportService::PRIORITIES, 'modules' => SupportService::RELATED_MODULES, 'statuses' => SupportService::STATUSES, 'tickets' => []], 'layouts/dashboard'],
+    ['shared/support_ticket_detail', ['currentPath' => '/dashboard/support', 'user' => ['id' => 1, 'role' => 'creator'], 'profile' => [], 'ticket' => ['id' => 1, 'ticket_ref' => 'CZT-1', 'status' => 'open', 'priority' => 'medium', 'subject' => 'Test', 'description' => 'Desc', 'created_at' => '2026-12-23', 'assigned_queue' => 'superadmin'], 'messages' => [], 'statuses' => SupportService::STATUSES], 'layouts/dashboard'],
+    ['admin/cms', ['currentPath' => '/admin/cms', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'pageKey' => 'home', 'pageLabels' => CmsService::PAGE_LABELS, 'sections' => [], 'revisions' => [], 'revSectionId' => 0], 'layouts/dashboard'],
+    ['admin/blogs', ['currentPath' => '/admin/blogs', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'filters' => [], 'posts' => [], 'categories' => [], 'editing' => null], 'layouts/dashboard'],
+    ['admin/support_list', ['currentPath' => '/admin/support', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'scope' => ['is_global' => true], 'filters' => [], 'metrics' => [], 'tickets' => [], 'cities' => [], 'partners' => [], 'statuses' => SupportService::STATUSES, 'priorities' => SupportService::PRIORITIES], 'layouts/dashboard'],
+    ['admin/support_detail', ['currentPath' => '/admin/support', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'scope' => ['is_global' => true], 'ticket' => ['id' => 1, 'ticket_ref' => 'CZT-1', 'status' => 'open', 'priority' => 'medium', 'subject' => 'Test', 'description' => 'Desc', 'display_name' => 'User', 'user_role' => 'creator', 'created_at' => '2026-12-23', 'sla_deadline_at' => '2026-12-24', 'assigned_queue' => 'superadmin'], 'messages' => [], 'assignments' => [], 'escalations' => [], 'partners' => [], 'admins' => [], 'statuses' => SupportService::STATUSES, 'priorities' => SupportService::PRIORITIES], 'layouts/dashboard'],
+    ['admin/support_categories', ['currentPath' => '/admin/support/categories', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'categories' => [], 'priorities' => SupportService::PRIORITIES], 'layouts/dashboard'],
+    ['admin/inquiries_list', ['currentPath' => '/admin/inquiries', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'filters' => [], 'inquiries' => [], 'statuses' => InquiryService::STATUSES, 'types' => InquiryService::INQUIRY_TYPES], 'layouts/dashboard'],
+    ['admin/inquiry_detail', ['currentPath' => '/admin/inquiries', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'inquiry' => ['id' => 1, 'inquiry_ref' => 'CZI-1', 'inquiry_type' => 'general', 'status' => 'new', 'subject' => 'Sub', 'name' => 'Sender', 'email' => 's@x.com', 'message' => 'Msg', 'created_at' => '2026-12-23'], 'notes' => [], 'admins' => [], 'statuses' => InquiryService::STATUSES, 'types' => InquiryService::INQUIRY_TYPES], 'layouts/dashboard'],
     ['public/creators', ['currentPath' => '/creators', 'creators' => [], 'categories' => [], 'initialQuery' => '', 'initialCategory' => '', 'initialCity' => ''], 'layouts/main'],
     ['public/requirements', ['currentPath' => '/requirements', 'requirements' => [], 'categories' => []], 'layouts/main'],
     ['public/pricing', ['currentPath' => '/pricing', 'packages' => []], 'layouts/main'],
@@ -2169,6 +2205,313 @@ if (in_array('--mysql', $argv ?? [], true)) {
     } finally {
         if ($p12UserId > 0) {
             $mysqlPdo->prepare("DELETE FROM `users` WHERE `id` = :id")->execute([':id' => $p12UserId]);
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // PHASE 12 FULL PLATFORM SUITE TESTS: CMS, Legal Consent, Blogs, Support SLA, Inquiries
+    // -------------------------------------------------------------------------
+    $p12FullSuffix = strtoupper(substr(bin2hex(random_bytes(3)), 0, 6));
+    $p12CleanupUsers2 = [];
+    $p12CleanupPartners = [];
+    $p12CleanupBlogs = [];
+    $p12CleanupInq = [];
+    $p12CleanupCmsIds = [];
+    try {
+        $superIdFull = (int) $mysqlPdo->query("SELECT `id` FROM `users` WHERE `role` = 'superadmin' LIMIT 1")->fetchColumn();
+        $citiesList = (new LocationModel($mysqlPdo))->activeCities();
+        $city1 = (int) ($citiesList[0]['id'] ?? 1);
+        $city2 = (int) ($citiesList[1]['id'] ?? $city1);
+        $catIdFull = (int) $mysqlPdo->query("SELECT `id` FROM `categories` WHERE `is_active` = 1 LIMIT 1")->fetchColumn();
+        $uModelFull = new UserModel($mysqlPdo);
+
+        // 1. Header vs Footer Isolation + TDC Attribution + No Tech Stack Leakage
+        $navHtmlCheck = View::render('partials/navbar', ['currentPath' => '/'], null);
+        $footerHtmlCheck = View::render('partials/footer', [], null);
+        assertTrue(
+            !str_contains($navHtmlCheck, '/blog') &&
+            str_contains($footerHtmlCheck, '/blog') &&
+            str_contains($footerHtmlCheck, '/terms') &&
+            str_contains($footerHtmlCheck, '/privacy') &&
+            str_contains($footerHtmlCheck, '/cookie-policy') &&
+            str_contains($footerHtmlCheck, '/support') &&
+            str_contains($footerHtmlCheck, '/contact') &&
+            str_contains($footerHtmlCheck, 'Developed by') &&
+            str_contains($footerHtmlCheck, 'TDC') &&
+            !str_contains($footerHtmlCheck, 'Built on PHP'),
+            'Phase 12: Header omits Blogs, Footer includes Legal/Blog/Support/Inquiry links, Developed by TDC, and hides technical stack'
+        );
+
+        // 2. Legal Registration Consent Separation & Policy Versioning
+        $cmsSvc = new CmsService($mysqlPdo);
+        $versBefore = $cmsSvc->legalVersionMeta();
+        $uNoMkt = $uModelFull->registerBrand([
+            'full_name' => 'Legal Consent Brand',
+            'display_name' => 'Consent Brand ' . $p12FullSuffix,
+            'email' => 'p12_nomkt_' . strtolower($p12FullSuffix) . '@collabza.local',
+            'mobile_number' => '9494' . random_int(100000, 999999),
+            'password' => 'Pass12345',
+            'category_id' => $catIdFull,
+            'city_id' => $city1,
+            'terms_version' => $versBefore['terms_version'],
+            'privacy_version' => $versBefore['privacy_version'],
+            'marketing_consent' => 0,
+        ]);
+        $p12CleanupUsers2[] = $uNoMkt;
+
+        $uWithMkt = $uModelFull->registerCreator([
+            'full_name' => 'Legal Mkt Creator',
+            'display_name' => 'Mkt Creator ' . $p12FullSuffix,
+            'email' => 'p12_mkt_' . strtolower($p12FullSuffix) . '@collabza.local',
+            'mobile_number' => '9393' . random_int(100000, 999999),
+            'password' => 'Pass12345',
+            'category_id' => $catIdFull,
+            'city_id' => $city2,
+            'bio' => 'Consent test creator',
+            'terms_version' => $versBefore['terms_version'],
+            'privacy_version' => $versBefore['privacy_version'],
+            'marketing_consent' => 1,
+        ], 'creator');
+        $p12CleanupUsers2[] = $uWithMkt;
+
+        $rowNoMkt = $mysqlPdo->query("SELECT * FROM `users` WHERE `id` = {$uNoMkt}")->fetch();
+        $rowWithMkt = $mysqlPdo->query("SELECT * FROM `users` WHERE `id` = {$uWithMkt}")->fetch();
+
+        // Update legal_terms CMS section draft -> preview -> publish -> restore revision
+        $secTermsId = $cmsSvc->saveSection($superIdFull, 'legal_terms', 'document', [
+            'title' => 'Terms & Conditions (Draft Test)',
+            'subtitle' => 'Updated legal summary',
+            'body_html' => '<h2>Updated Clause</h2><script>bad()</script><p>Safe text.</p>',
+            'extra' => ['version' => 'v1.1-test', 'effective_date' => '2026-12-23'],
+        ], 'draft', 'Draft version test', '127.0.0.1');
+        $p12CleanupCmsIds[] = $secTermsId;
+
+        $liveBeforePub = $cmsSvc->pageData('legal_terms', false)['document'];
+        $previewDraft = $cmsSvc->pageData('legal_terms', true)['document'];
+        $revs = $cmsSvc->revisionsForSection($secTermsId, 5);
+        $cmsSvc->saveSection($superIdFull, 'legal_terms', 'document', [
+            'title' => 'Terms & Conditions',
+            'subtitle' => 'Published v1.1-test',
+            'body_html' => '<h2>Updated Clause</h2><p>Safe text.</p>',
+            'extra' => ['version' => 'v1.1-test', 'effective_date' => '2026-12-23'],
+        ], 'publish', 'Publish test v1.1', '127.0.0.1');
+        $rowNoMktAfterPolicyBump = $mysqlPdo->query("SELECT `terms_version` FROM `users` WHERE `id` = {$uNoMkt}")->fetchColumn();
+
+        assertTrue(
+            !empty($rowNoMkt['terms_accepted_at']) &&
+            !empty($rowNoMkt['privacy_accepted_at']) &&
+            (int) $rowNoMkt['marketing_consent'] === 0 &&
+            $rowNoMkt['marketing_consent_at'] === null &&
+            (int) $rowWithMkt['marketing_consent'] === 1 &&
+            $rowWithMkt['marketing_consent_at'] !== null &&
+            $liveBeforePub['title'] === 'Terms & Conditions' &&
+            $previewDraft['title'] === 'Terms & Conditions (Draft Test)' &&
+            !str_contains($previewDraft['body_html'], '<script') &&
+            count($revs) >= 1 &&
+            $rowNoMktAfterPolicyBump === $versBefore['terms_version'],
+            'Phase 12: Separate terms/privacy/marketing consent recorded cleanly, CMS draft/preview/publish/sanitize works, and policy version bumps never alter historical user consent'
+        );
+
+        // 3. Blog CRUD, XSS Sanitization, Draft Isolation & Sitemap
+        $blogSvc = new BlogService($mysqlPdo);
+        $blogDraftId = $blogSvc->savePost($superIdFull, null, [
+            'title' => 'P12 Draft Blog ' . $p12FullSuffix,
+            'content_html' => '<p>Draft text</p><script>xss()</script>',
+            'status' => 'draft',
+        ], null, null, '127.0.0.1', false);
+        $p12CleanupBlogs[] = $blogDraftId;
+
+        $blogPubId = $blogSvc->savePost($superIdFull, null, [
+            'title' => 'P12 Published Guide ' . $p12FullSuffix,
+            'excerpt' => 'Short guide excerpt',
+            'content_html' => '<h2>Guide Header</h2><p>Body <a href="https://example.com">link</a></p><script>evil()</script>',
+            'is_featured' => '1',
+            'status' => 'published',
+        ], null, null, '127.0.0.1', false);
+        $p12CleanupBlogs[] = $blogPubId;
+        $pubBlogRow = $blogSvc->findById($blogPubId);
+        $draftBlogLoadedPub = $blogSvc->findPublicBySlug((string) $blogSvc->findById($blogDraftId)['slug'], false);
+        $pubBlogLoadedPub = $blogSvc->findPublicBySlug((string) $pubBlogRow['slug'], false);
+        $sitemapList = array_column($blogSvc->sitemapEntries('http://127.0.0.1:8080'), 'loc');
+
+        assertTrue(
+            $draftBlogLoadedPub === null &&
+            $pubBlogLoadedPub !== null &&
+            !str_contains((string) $pubBlogLoadedPub['content_html'], '<script') &&
+            str_contains((string) $pubBlogLoadedPub['content_html'], '<h2>Guide Header</h2>') &&
+            in_array('http://127.0.0.1:8080/blog/' . rawurlencode((string) $pubBlogRow['slug']), $sitemapList, true),
+            'Phase 12: Blog system sanitizes HTML, isolates drafts from public, publishes featured posts, and updates XML sitemap'
+        );
+
+        // 4. Support Ticketing: City Routing, Territory Isolation, Internal Notes & 24h SLA Escalation
+        $partnerSvc = new PartnerService($mysqlPdo);
+        $paAdmin1 = $uModelFull->registerBrand([
+            'full_name' => 'Support Partner Admin 1',
+            'display_name' => 'SP1 ' . $p12FullSuffix,
+            'email' => 'p12_pa1_' . strtolower($p12FullSuffix) . '@collabza.local',
+            'mobile_number' => '9292' . random_int(100000, 999999),
+            'password' => 'Pass12345',
+            'category_id' => $catIdFull,
+            'city_id' => $city1,
+        ]);
+        $p12CleanupUsers2[] = $paAdmin1;
+        $paRoleId = (int) $mysqlPdo->query("SELECT `id` FROM `admin_roles` WHERE `slug` = 'partner-admin' LIMIT 1")->fetchColumn();
+        $mysqlPdo->prepare("UPDATE `users` SET `role` = 'admin', `admin_role_id` = :rid WHERE `id` = :uid")
+            ->execute([':rid' => $paRoleId, ':uid' => $paAdmin1]);
+
+        $partner1Id = $partnerSvc->createPartner($superIdFull, [
+            'partner_code' => 'P12S-' . $p12FullSuffix,
+            'partner_name' => 'Support City Partner ' . $p12FullSuffix,
+            'business_name' => 'Support City Partner LLP',
+            'contact_person' => 'Support Partner Admin 1',
+            'contact_email' => 'sp1_' . strtolower($p12FullSuffix) . '@collabza.local',
+            'contact_mobile' => '9292111222',
+            'partner_admin_user_id' => $paAdmin1,
+            'commission_rate' => '10',
+            'commission_type' => 'percentage',
+        ]);
+        $p12CleanupPartners[] = $partner1Id;
+        $partnerSvc->assignTerritories($superIdFull, $partner1Id, [$city1], 100, 'Assign city1 for support routing QA');
+
+        $supSvc = new SupportService($mysqlPdo);
+        $supCatId = (int) $mysqlPdo->query("SELECT `id` FROM `support_categories` WHERE `is_active` = 1 ORDER BY `id` ASC LIMIT 1")->fetchColumn();
+
+        // Creator in city1 (has active partner1) -> routes to partner1!
+        // Assign user explicitly or via city1 location: update creator city_id = $city1 for one ticket, NULL city for superadmin ticket
+        $mysqlPdo->prepare("UPDATE `profiles` SET `city_id` = :c, `state_id` = NULL, `country_id` = NULL, `locality_id` = NULL WHERE `user_id` = :u")
+            ->execute([':c' => $city1, ':u' => $uWithMkt]);
+        $tCityRes = $supSvc->createTicket(['id' => $uWithMkt, 'role' => 'creator'], [
+            'category_id' => $supCatId,
+            'related_module' => 'kyc',
+            'subject' => 'City Routed Ticket ' . $p12FullSuffix,
+            'description' => 'Detailed description for city routed support test.',
+            'priority' => 'high',
+        ], null, null, false);
+
+        // Brand with NO assigned city -> routes directly to Superadmin!
+        $mysqlPdo->prepare("UPDATE `profiles` SET `city_id` = NULL, `state_id` = NULL, `country_id` = NULL, `locality_id` = NULL WHERE `user_id` = :u")
+            ->execute([':u' => $uNoMkt]);
+        $tCentralRes = $supSvc->createTicket(['id' => $uNoMkt, 'role' => 'brand'], [
+            'category_id' => $supCatId,
+            'related_module' => 'account',
+            'subject' => 'Central Superadmin Ticket ' . $p12FullSuffix,
+            'description' => 'Ticket with unassigned city goes directly to Superadmin.',
+            'priority' => 'medium',
+        ], null, null, false);
+
+        $tCity = $supSvc->findById($tCityRes['id']);
+        $tCentral = $supSvc->findById($tCentralRes['id']);
+
+        $partner1Actor = $uModelFull->findActiveWithRoleAndProfile($paAdmin1);
+        $superActor = $uModelFull->findActiveWithRoleAndProfile($superIdFull);
+
+        // Staff posts internal note & public reply on tCity
+        $supSvc->staffAction($partner1Actor, $tCityRes['id'], ['message' => 'Secret internal staff note', 'is_internal' => '1', 'status' => 'in_progress'], null, null, '127.0.0.1', false);
+        $supSvc->staffAction($partner1Actor, $tCityRes['id'], ['message' => 'Public agent response', 'is_internal' => '0', 'status' => 'in_progress'], null, null, '127.0.0.1', false);
+        $userMsgs = $supSvc->messagesForTicket($tCityRes['id'], false);
+        $staffMsgs = $supSvc->messagesForTicket($tCityRes['id'], true);
+
+        // Simulate 25-hour age strictly on the isolated test tickets (and mark one resolved so it MUST NOT escalate)
+        $tClosedRes = $supSvc->createTicket(['id' => $uWithMkt, 'role' => 'creator'], [
+            'category_id' => $supCatId,
+            'subject' => 'Already Resolved Ticket ' . $p12FullSuffix,
+            'description' => 'Should never escalate when already resolved.',
+        ], null, null, false);
+        $supSvc->staffAction($partner1Actor, $tClosedRes['id'], ['status' => 'resolved', 'message' => 'Fixed immediately'], null, null, '127.0.0.1', false);
+
+        $mysqlPdo->prepare("UPDATE `support_tickets` SET `created_at` = DATE_SUB(NOW(), INTERVAL 25 HOUR), `sla_deadline_at` = DATE_SUB(NOW(), INTERVAL 1 HOUR) WHERE `id` IN (:a, :b)")
+            ->execute([':a' => $tCityRes['id'], ':b' => $tClosedRes['id']]);
+
+        $escRun1 = $supSvc->escalateOverdueTickets();
+        $escRun2 = $supSvc->escalateOverdueTickets();
+        $tCityAfterEsc = $supSvc->findById($tCityRes['id']);
+        $tClosedAfterEsc = $supSvc->findById($tClosedRes['id']);
+
+        assertTrue(
+            $tCity['assigned_queue'] === 'partner' &&
+            (int) $tCity['assigned_partner_id'] === $partner1Id &&
+            $tCentral['assigned_queue'] === 'superadmin' &&
+            $tCentral['assigned_partner_id'] === null &&
+            $supSvc->canAccessTicket($partner1Actor, $tCity) === true &&
+            $supSvc->canAccessTicket($partner1Actor, $tCentral) === false &&
+            $supSvc->canAccessTicket($superActor, $tCentral) === true &&
+            $supSvc->canAccessTicket($superActor, $tCity) === true &&
+            count($userMsgs) === 1 &&
+            count($staffMsgs) === 2 &&
+            $escRun1['escalated_count'] >= 1 &&
+            $escRun2['escalated_count'] === 0 &&
+            $tCityAfterEsc['status'] === 'escalated' &&
+            (int) $tCityAfterEsc['is_escalated'] === 1 &&
+            $tCityAfterEsc['assigned_queue'] === 'superadmin' &&
+            $tClosedAfterEsc['status'] === 'resolved' &&
+            (int) $tClosedAfterEsc['is_escalated'] === 0,
+            'Phase 12: Support routes by city vs Superadmin fallback, enforces territory isolation & private internal notes, escalates unresolved 24h tickets without duplicating or escalating resolved tickets'
+        );
+
+        // 5. Contact / Inquiry Management -> Superadmin Direct + Notification + Notes
+        $inqSvc = new InquiryService($mysqlPdo);
+        $inqRes = $inqSvc->submitPublic([
+            'name' => 'Agency Partner ' . $p12FullSuffix,
+            'email' => 'agency_' . strtolower($p12FullSuffix) . '@example.com',
+            'inquiry_type' => 'brand_partnership',
+            'subject' => 'Enterprise Partnership ' . $p12FullSuffix,
+            'city_name' => 'Ahmedabad',
+            'message' => 'Interested in multi-brand agency collaboration.',
+        ], '127.0.0.1', null, null, false);
+        $p12CleanupInq[] = $inqRes['id'];
+        $inqSvc->updateStatusAndNotes($superIdFull, $inqRes['id'], 'responded', $superIdFull, 'Responded via official desk', '127.0.0.1');
+        $loadedInq = $inqSvc->findById($inqRes['id']);
+        $inqNotes = $inqSvc->notesForInquiry($inqRes['id']);
+        assertTrue(
+            $loadedInq !== null &&
+            str_starts_with((string) $loadedInq['inquiry_ref'], 'CZI-') &&
+            $loadedInq['status'] === 'responded' &&
+            count($inqNotes) === 1,
+            'Phase 12: Contact inquiry submits cleanly, routes to Superadmin, updates status, and records internal history'
+        );
+
+        // 6. Verify Partner Admin sidebar hides CMS/Blogs/Inquiries/Legal while showing Support Tickets
+        $_SESSION['_auth_user_id'] = $paAdmin1;
+        Auth::resetCache();
+        $paUserObj = Auth::user();
+        $paSidebarHtml = View::render('admin/support_list', [
+            'currentPath' => '/admin/support',
+            'user' => $paUserObj,
+            'profile' => [],
+            'scope' => ['is_global' => false, 'partner_name' => 'Test Partner'],
+            'filters' => [],
+            'metrics' => [],
+            'tickets' => [],
+            'cities' => [],
+            'partners' => [],
+            'statuses' => SupportService::STATUSES,
+            'priorities' => SupportService::PRIORITIES,
+        ], 'layouts/dashboard');
+        unset($_SESSION['_auth_user_id']);
+        Auth::resetCache();
+        assertTrue(
+            str_contains($paSidebarHtml, '/admin/support') &&
+            !str_contains($paSidebarHtml, '/admin/cms') &&
+            !str_contains($paSidebarHtml, '/admin/blogs') &&
+            !str_contains($paSidebarHtml, '/admin/inquiries') &&
+            !str_contains($paSidebarHtml, '/admin/legal'),
+            'Phase 12: Sidebar RBAC hides Website CMS, Blogs, Legal Pages, and Inquiries from non-Superadmin Partner Admin'
+        );
+    } finally {
+        foreach ($p12CleanupInq as $iid) {
+            $mysqlPdo->prepare("DELETE FROM `contact_inquiries` WHERE `id` = :id")->execute([':id' => $iid]);
+        }
+        foreach ($p12CleanupBlogs as $bid) {
+            $mysqlPdo->prepare("DELETE FROM `blogs` WHERE `id` = :id")->execute([':id' => $bid]);
+        }
+        foreach ($p12CleanupUsers2 as $uid) {
+            $mysqlPdo->prepare("DELETE FROM `users` WHERE `id` = :id")->execute([':id' => $uid]);
+        }
+        foreach ($p12CleanupPartners as $pid) {
+            $mysqlPdo->prepare("DELETE FROM `partners` WHERE `id` = :id")->execute([':id' => $pid]);
+        }
+        foreach ($p12CleanupCmsIds as $sid) {
+            $mysqlPdo->prepare("DELETE FROM `cms_sections` WHERE `id` = :id")->execute([':id' => $sid]);
         }
     }
 

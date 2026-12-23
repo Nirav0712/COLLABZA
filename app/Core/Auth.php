@@ -135,6 +135,14 @@ final class Auth
             'reports.export' => ['reports.manage'],
             'analytics.export' => ['analytics.view'],
             'settings.view' => ['settings.manage'],
+            'support.view' => ['support.manage', 'support.reply'],
+            'support.reply' => ['support.manage'],
+            'support.categories.manage' => ['support.manage'],
+            'inquiries.view' => ['inquiries.manage'],
+            'cms.view' => ['cms.manage', 'cms.publish'],
+            'cms.manage' => ['cms.publish'],
+            'blogs.view' => ['blogs.manage', 'blogs.publish'],
+            'blogs.manage' => ['blogs.publish'],
         ];
 
         foreach ($implications[$permission] ?? [] as $alias) {

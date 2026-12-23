@@ -1,8 +1,13 @@
+<?php
+$pHero = $cms['hero'] ?? [];
+$pIntro = $cms['intro'] ?? [];
+$pFaq = $cms['faq'] ?? [];
+?>
 <section class="page-header">
     <div class="container">
-        <span class="pill pill-indigo">Creator Memberships</span>
-        <h1>Annual Membership &amp; Ranking Slabs</h1>
-        <p>All creator memberships are annual (365 days) with manual offline payment approval. Brands always register and post requirements for free.</p>
+        <span class="pill pill-indigo"><?= e((string) ($pHero['extra']['badge'] ?? 'Creator Memberships')) ?></span>
+        <h1><?= e((string) ($pHero['title'] ?? 'Annual Membership & Ranking Slabs')) ?></h1>
+        <p><?= e((string) ($pHero['subtitle'] ?? 'All creator memberships are annual (365 days) with manual offline payment approval. Brands always register and post requirements for free.')) ?></p>
     </div>
 </section>
 
@@ -29,9 +34,19 @@
                                 <?php endforeach; ?>
                             </ul>
                         </div>
-                        <a href="<?= url('/register?role=creator') ?>" class="btn <?= $pkg['featured'] ? 'btn-primary' : 'btn-outline' ?>" style="width:100%;">Apply for Membership</a>
+                        <a href="<?= url('/register?role=creator') ?>" class="btn <?= $pkg['featured'] ? 'btn-primary' : 'btn-outline' ?>" style="width:100%;"><?= e((string) ($pHero['cta_text'] ?? 'Apply for Membership')) ?></a>
                     </div>
                 <?php endforeach; ?>
+            </div>
+        <?php endif; ?>
+
+        <?php if (!empty($pFaq['body_html']) && (int) ($pFaq['is_visible'] ?? 1) === 1): ?>
+            <div class="card" style="margin-top:28px;">
+                <h2 style="margin:0 0 8px;font-size:1.25rem;"><?= e((string) ($pFaq['title'] ?? 'Frequently Asked Questions')) ?></h2>
+                <?php if (!empty($pFaq['subtitle'])): ?>
+                    <p class="muted" style="margin:0 0 14px;"><?= e((string) $pFaq['subtitle']) ?></p>
+                <?php endif; ?>
+                <div class="rich-content"><?= (string) $pFaq['body_html'] ?></div>
             </div>
         <?php endif; ?>
 

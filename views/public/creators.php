@@ -1,8 +1,15 @@
+<?php
+$cHero = $cms['hero'] ?? [];
+$cIntro = $cms['intro'] ?? [];
+?>
 <section class="page-header">
     <div class="container">
-        <span class="pill pill-indigo">Creator &amp; Agency Directory</span>
-        <h1>Explore Verified Creative Professionals</h1>
-        <p>Search by specialty, city, or locality. Locality-level rankings take priority over city-level rankings when searching specific neighborhoods.</p>
+        <span class="pill pill-indigo"><?= e((string) ($cHero['extra']['badge'] ?? 'Creator & Agency Directory')) ?></span>
+        <h1><?= e((string) ($cHero['title'] ?? 'Explore Verified Creative Professionals')) ?></h1>
+        <p><?= e((string) ($cHero['subtitle'] ?? 'Search by specialty, city, or locality. Locality-level rankings take priority over city-level rankings when searching specific neighborhoods.')) ?></p>
+        <?php if (!empty($cIntro['title']) && (int) ($cIntro['is_visible'] ?? 1) === 1): ?>
+            <p class="muted" style="font-size:0.88rem;margin-top:8px;"><strong><?= e((string) $cIntro['title']) ?>:</strong> <?= e((string) ($cIntro['subtitle'] ?? '')) ?></p>
+        <?php endif; ?>
     </div>
 </section>
 

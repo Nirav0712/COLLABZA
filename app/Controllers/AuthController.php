@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Services\CmsService;
 use App\Core\Auth;
 use App\Core\Bootstrap;
 use App\Core\Logger;
@@ -84,7 +85,10 @@ final class AuthController
         ]);
 
         if (($input['terms_accepted'] ?? '') !== '1') {
-            $validator->addError('terms_accepted', 'You must accept the Terms of Service and Privacy Policy.');
+            $validator->addError('terms_accepted', 'You must accept the Terms & Conditions.');
+        }
+        if (($input['privacy_accepted'] ?? '') !== '1') {
+            $validator->addError('privacy_accepted', 'You must acknowledge and accept the Privacy Policy.');
         }
 
         $taxonomy = new TaxonomyModel($pdo);
@@ -121,6 +125,9 @@ final class AuthController
             Response::redirect('/register/brand');
         }
 
+        $legalMeta = (new CmsService($pdo))->legalVersionMeta();
+        $marketingConsent = ($input['marketing_consent'] ?? '') === '1' ? 1 : 0;
+
         try {
             $userId = $userModel->registerBrand([
                 'full_name' => $input['full_name'],
@@ -133,6 +140,9 @@ final class AuthController
                 'state_id' => $resolvedLoc['state_id'] ?? null,
                 'city_id' => $resolvedLoc['city_id'],
                 'locality_id' => $resolvedLoc['locality_id'] ?? null,
+                'terms_version' => $legalMeta['terms_version'],
+                'privacy_version' => $legalMeta['privacy_version'],
+                'marketing_consent' => $marketingConsent,
             ]);
         } catch (PDOException $e) {
             Logger::error('Brand registration DB error', ['code' => $e->getCode()], 'auth');
@@ -197,7 +207,10 @@ final class AuthController
         ]);
 
         if (($input['terms_accepted'] ?? '') !== '1') {
-            $validator->addError('terms_accepted', 'You must accept the Terms of Service and Privacy Policy.');
+            $validator->addError('terms_accepted', 'You must accept the Terms & Conditions.');
+        }
+        if (($input['privacy_accepted'] ?? '') !== '1') {
+            $validator->addError('privacy_accepted', 'You must acknowledge and accept the Privacy Policy.');
         }
 
         $taxonomy = new TaxonomyModel($pdo);
@@ -239,6 +252,9 @@ final class AuthController
             $accountType = 'influencer';
         }
 
+        $legalMeta = (new CmsService($pdo))->legalVersionMeta();
+        $marketingConsent = ($input['marketing_consent'] ?? '') === '1' ? 1 : 0;
+
         try {
             $userId = $userModel->registerCreator([
                 'full_name' => $input['full_name'],
@@ -252,6 +268,9 @@ final class AuthController
                 'city_id' => $resolvedLoc['city_id'],
                 'locality_id' => $resolvedLoc['locality_id'] ?? null,
                 'bio' => $input['bio'],
+                'terms_version' => $legalMeta['terms_version'],
+                'privacy_version' => $legalMeta['privacy_version'],
+                'marketing_consent' => $marketingConsent,
             ], $accountType);
         } catch (PDOException $e) {
             Logger::error('Creator registration DB error', ['code' => $e->getCode()], 'auth');

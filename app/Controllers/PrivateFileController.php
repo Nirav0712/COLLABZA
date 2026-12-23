@@ -14,6 +14,8 @@ use App\Models\PaymentModel;
 use App\Models\PaymentSettingsModel;
 use App\Models\RequirementModel;
 use App\Models\VerificationModel;
+use App\Services\InquiryService;
+use App\Services\SupportService;
 
 /**
  * Authorized private document streaming controller.
@@ -115,6 +117,64 @@ final class PrivateFileController
         }
 
         $this->streamPrivate((string) ($att['file_path'] ?? ''));
+    }
+
+    public function supportTicketAttachment(Request $request, array $params): void
+    {
+        $ticketId = (int) ($params['id'] ?? 0);
+        $actor = Auth::user();
+        $svc = new SupportService(Bootstrap::db());
+        $ticket = $svc->findById($ticketId);
+        if (!$actor || !$ticket || !$svc->canAccessTicket($actor, $ticket) || empty($ticket['attachment_path'])) {
+            Response::html(View::renderSafeError(403, 'Access Denied', 'You do not have permission to view this support attachment.'), 403);
+            return;
+        }
+        $this->streamPrivate((string) $ticket['attachment_path']);
+    }
+
+    public function supportMessageAttachment(Request $request, array $params): void
+    {
+        $msgId = (int) ($params['id'] ?? 0);
+        $actor = Auth::user();
+        if (!$actor || $msgId <= 0) {
+            Response::html(View::renderSafeError(403, 'Access Denied', 'Unauthorized access.'), 403);
+            return;
+        }
+        $pdo = Bootstrap::db();
+        $stmt = $pdo->prepare("SELECT * FROM `support_ticket_messages` WHERE `id` = :id LIMIT 1");
+        $stmt->execute([':id' => $msgId]);
+        $msg = $stmt->fetch();
+        if (!$msg || empty($msg['attachment_path'])) {
+            Response::html(View::renderSafeError(404, 'Not Found', 'Attachment not found.'), 404);
+            return;
+        }
+        $svc = new SupportService($pdo);
+        $ticket = $svc->findById((int) $msg['ticket_id']);
+        if (!$ticket || !$svc->canAccessTicket($actor, $ticket)) {
+            Response::html(View::renderSafeError(403, 'Access Denied', 'Access denied.'), 403);
+            return;
+        }
+        // Requesters can never access attachments on internal staff notes
+        if ((int) ($msg['is_internal'] ?? 0) === 1 && !in_array((string) $actor['role'], ['admin', 'superadmin'], true)) {
+            Response::html(View::renderSafeError(403, 'Access Denied', 'Internal staff note attachments are restricted.'), 403);
+            return;
+        }
+        $this->streamPrivate((string) $msg['attachment_path']);
+    }
+
+    public function inquiryAttachment(Request $request, array $params): void
+    {
+        $id = (int) ($params['id'] ?? 0);
+        if (!Auth::hasPermission('inquiries.view')) {
+            Response::html(View::renderSafeError(403, 'Access Denied', 'Only authorized administrators can view inquiry attachments.'), 403);
+            return;
+        }
+        $inq = (new InquiryService(Bootstrap::db()))->findById($id);
+        if (!$inq || empty($inq['attachment_path'])) {
+            Response::html(View::renderSafeError(404, 'Not Found', 'Attachment not found.'), 404);
+            return;
+        }
+        $this->streamPrivate((string) $inq['attachment_path']);
     }
 
     private function streamPrivate(string $relativePath): void

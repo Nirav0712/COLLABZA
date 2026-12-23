@@ -112,12 +112,23 @@
                         <?= field_error($errors, 'password_confirmation') ?>
                     </div>
 
-                    <div class="form-group full">
+                    <div class="form-group full" style="display:flex;flex-direction:column;gap:10px;">
                         <label class="checkbox-row">
                             <input type="checkbox" name="terms_accepted" value="1" <?= old('terms_accepted') === '1' ? 'checked' : '' ?> required>
-                            <span>I agree to COLLABZA's Terms of Service, Privacy Policy, and mandatory KYC verification rules.</span>
+                            <span>I agree to COLLABZA&rsquo;s <a href="<?= url('/terms') ?>" target="_blank" rel="noopener noreferrer" style="color:var(--brand-primary);font-weight:700;">Terms &amp; Conditions</a> and mandatory KYC verification rules. <span class="req">*</span></span>
                         </label>
                         <?= field_error($errors, 'terms_accepted') ?>
+
+                        <label class="checkbox-row">
+                            <input type="checkbox" name="privacy_accepted" value="1" <?= old('privacy_accepted') === '1' ? 'checked' : '' ?> required>
+                            <span>I have read and accept COLLABZA&rsquo;s <a href="<?= url('/privacy') ?>" target="_blank" rel="noopener noreferrer" style="color:var(--brand-primary);font-weight:700;">Privacy Policy</a>. <span class="req">*</span></span>
+                        </label>
+                        <?= field_error($errors, 'privacy_accepted') ?>
+
+                        <label class="checkbox-row">
+                            <input type="checkbox" name="marketing_consent" value="1" <?= old('marketing_consent') === '1' ? 'checked' : '' ?>>
+                            <span class="muted">Optional: Send me platform news, ranking tips, and product announcements (optional, unchecked by default).</span>
+                        </label>
                     </div>
                 </div>
 

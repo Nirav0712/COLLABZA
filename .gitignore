@@ -19,6 +19,10 @@
 !/storage/sessions/.gitkeep
 /storage/cache/*
 !/storage/cache/.gitkeep
+/storage/support/*
+!/storage/support/.gitkeep
+/storage/inquiries/*
+!/storage/inquiries/.gitkeep
 /storage/private/*
 /storage/backups/*
 /public/uploads/*

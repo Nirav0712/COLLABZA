@@ -68,6 +68,7 @@ use App\Core\Auth;
                         <a href="<?= url('/reviews') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/reviews' ? 'active' : '' ?>">Mutual Reviews</a>
                         <a href="<?= url('/notifications') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/notifications' ? 'active' : '' ?>">Notifications</a>
                         <a href="<?= url('/analytics') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/analytics' ? 'active' : '' ?>">Profile Analytics</a>
+                        <a href="<?= url('/dashboard/support') ?>" class="sidebar-link <?= str_starts_with((string) ($currentPath ?? ''), '/dashboard/support') ? 'active' : '' ?>">Help &amp; Support</a>
                         <a href="<?= url('/creators') ?>" class="sidebar-link">Browse Creators</a>
                     <?php elseif ($role === 'creator'): ?>
                         <a href="<?= url('/creator/dashboard') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/creator/dashboard' ? 'active' : '' ?>">Overview</a>
@@ -85,6 +86,7 @@ use App\Core\Auth;
                         <a href="<?= url('/reviews') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/reviews' ? 'active' : '' ?>">Mutual Reviews</a>
                         <a href="<?= url('/notifications') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/notifications' ? 'active' : '' ?>">Notifications</a>
                         <a href="<?= url('/analytics') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/analytics' ? 'active' : '' ?>">Profile Analytics</a>
+                        <a href="<?= url('/dashboard/support') ?>" class="sidebar-link <?= str_starts_with((string) ($currentPath ?? ''), '/dashboard/support') ? 'active' : '' ?>">Help &amp; Support</a>
                         <?php if ($username !== ''): ?>
                             <a href="<?= url('/creators/' . rawurlencode($username)) ?>" class="sidebar-link">View Public Profile</a>
                         <?php endif; ?>
@@ -113,6 +115,8 @@ use App\Core\Auth;
                             'membership' => '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>',
                             'franchise' => '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>',
                             'community' => '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
+                            'support' => '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+                            'website' => '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>',
                             'reports' => '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>',
                             'system' => '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
                         ];
@@ -197,6 +201,27 @@ use App\Core\Auth;
                                     ['label' => 'Reviews', 'url' => '/admin/reviews', 'show' => $canPerm('reviews.view'), 'active' => $cur === '/admin/reviews'],
                                     ['label' => 'Notifications', 'url' => '/admin/notifications', 'show' => $canPerm('notifications.view'), 'active' => $cur === '/admin/notifications'],
                                     ['label' => 'Profile Analytics', 'url' => '/admin/engagement', 'show' => $canPerm('analytics.view'), 'active' => $cur === '/admin/engagement'],
+                                ],
+                            ],
+                            [
+                                'key' => 'support',
+                                'label' => 'Communication & Support',
+                                'icon' => $sbIcons['support'],
+                                'items' => [
+                                    ['label' => 'Support Tickets', 'url' => '/admin/support', 'show' => $canPerm('support.view'), 'active' => $cur === '/admin/support' || (str_starts_with($cur, '/admin/support/') && $cur !== '/admin/support/categories')],
+                                    ['label' => 'Contact Inquiries', 'url' => '/admin/inquiries', 'show' => $canPerm('inquiries.view'), 'active' => str_starts_with($cur, '/admin/inquiries')],
+                                    ['label' => 'Ticket Categories', 'url' => '/admin/support/categories', 'show' => $canPerm('support.categories.manage', 'support.manage'), 'active' => $cur === '/admin/support/categories'],
+                                ],
+                            ],
+                            [
+                                'key' => 'website',
+                                'label' => 'Website Management',
+                                'icon' => $sbIcons['website'],
+                                'items' => [
+                                    ['label' => 'Website CMS', 'url' => '/admin/cms', 'show' => $canPerm('cms.view'), 'active' => $cur === '/admin/cms'],
+                                    ['label' => 'Blogs', 'url' => '/admin/blogs', 'show' => $canPerm('blogs.view'), 'active' => str_starts_with($cur, '/admin/blogs')],
+                                    ['label' => 'Legal Pages', 'url' => '/admin/legal', 'show' => $canPerm('legal.manage', 'cms.view'), 'active' => $cur === '/admin/legal'],
+                                    ['label' => 'Footer Settings', 'url' => '/admin/footer', 'show' => $canPerm('cms.view'), 'active' => $cur === '/admin/footer'],
                                 ],
                             ],
                             [

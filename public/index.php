@@ -2,16 +2,21 @@
 
 declare(strict_types=1);
 
+use App\Controllers\Admin\AdminBlogController;
+use App\Controllers\Admin\AdminCmsController;
 use App\Controllers\Admin\AdminDistributionController;
 use App\Controllers\Admin\AdminFranchiseController;
+use App\Controllers\Admin\AdminInquiryController;
 use App\Controllers\Admin\AdminMembershipController;
 use App\Controllers\Admin\AdminOversightController;
 use App\Controllers\Admin\AdminPeopleController;
 use App\Controllers\Admin\AdminPhase8Controller;
 use App\Controllers\Admin\AdminRankingController;
 use App\Controllers\Admin\AdminRequirementController;
+use App\Controllers\Admin\AdminSupportController;
 use App\Controllers\Admin\AdminSystemController;
 use App\Controllers\AuthController;
+use App\Controllers\BlogController;
 use App\Controllers\BrandRequirementController;
 use App\Controllers\ConversationController;
 use App\Controllers\CreatorRankingController;
@@ -19,7 +24,9 @@ use App\Controllers\CustomServiceRequestController;
 use App\Controllers\DashboardController;
 use App\Controllers\FollowerController;
 use App\Controllers\HomeController;
+use App\Controllers\InquiryController;
 use App\Controllers\KycController;
+use App\Controllers\LegalController;
 use App\Controllers\LocationApiController;
 use App\Controllers\MembershipController;
 use App\Controllers\NotificationController;
@@ -31,6 +38,7 @@ use App\Controllers\PublicProfileController;
 use App\Controllers\QuotationController;
 use App\Controllers\ReviewController;
 use App\Controllers\SocialLinkController;
+use App\Controllers\SupportController;
 use App\Core\Bootstrap;
 use App\Core\Request;
 use App\Core\Response;
@@ -284,6 +292,53 @@ $router->get('/admin/partner-reports', [AdminFranchiseController::class, 'report
 $router->get('/admin/partner-reports/export', [AdminFranchiseController::class, 'exportCsv'], [AdminOnlyMiddleware::class, $adminPerm('partner_reports.view')]);
 $router->get('/admin/partner-logs', [AdminFranchiseController::class, 'logs'], [AdminOnlyMiddleware::class, $adminPerm('partner_reports.view')]);
 
+// Phase 12 Legal Pages, Blogs (Footer-Only), Contact Inquiries, Support Ticketing & Website CMS
+$router->get('/terms', [LegalController::class, 'terms']);
+$router->get('/privacy', [LegalController::class, 'privacy']);
+$router->get('/cookie-policy', [LegalController::class, 'cookies']);
+
+$router->get('/blog', [BlogController::class, 'index']);
+$router->get('/blog/{slug}', [BlogController::class, 'show']);
+$router->get('/sitemap.xml', [BlogController::class, 'sitemap']);
+
+$router->get('/contact', [InquiryController::class, 'show']);
+$router->post('/contact', [InquiryController::class, 'submit'], [CsrfMiddleware::class]);
+
+$router->get('/support', [SupportController::class, 'publicLanding']);
+$router->get('/support/ticket/{reference}', [SupportController::class, 'byReference']);
+$router->get('/dashboard/support', [SupportController::class, 'dashboardIndex'], [AuthMiddleware::class]);
+$router->post('/dashboard/support/store', [SupportController::class, 'store'], [AuthMiddleware::class, CsrfMiddleware::class]);
+$router->get('/dashboard/support/{id}', [SupportController::class, 'detail'], [AuthMiddleware::class]);
+$router->post('/dashboard/support/{id}/reply', [SupportController::class, 'reply'], [AuthMiddleware::class, CsrfMiddleware::class]);
+$router->post('/dashboard/support/{id}/reopen', [SupportController::class, 'reopen'], [AuthMiddleware::class, CsrfMiddleware::class]);
+
+$router->get('/private/support/ticket/{id}', [PrivateFileController::class, 'supportTicketAttachment'], [AuthMiddleware::class]);
+$router->get('/private/support/message/{id}', [PrivateFileController::class, 'supportMessageAttachment'], [AuthMiddleware::class]);
+$router->get('/private/inquiries/{id}', [PrivateFileController::class, 'inquiryAttachment'], [AdminOnlyMiddleware::class, $adminPerm('inquiries.view')]);
+
+$router->get('/admin/support', [AdminSupportController::class, 'index'], [AdminOnlyMiddleware::class, $adminPerm('support.view')]);
+$router->get('/admin/support/categories', [AdminSupportController::class, 'categories'], [AdminOnlyMiddleware::class, $adminPerm('support.categories.manage')]);
+$router->post('/admin/support/categories/save', [AdminSupportController::class, 'saveCategory'], [AdminOnlyMiddleware::class, $adminPerm('support.categories.manage'), CsrfMiddleware::class]);
+$router->get('/admin/support/{id}', [AdminSupportController::class, 'detail'], [AdminOnlyMiddleware::class, $adminPerm('support.view')]);
+$router->post('/admin/support/{id}/update', [AdminSupportController::class, 'update'], [AdminOnlyMiddleware::class, $adminPerm('support.reply'), CsrfMiddleware::class]);
+$router->post('/admin/support/{id}/reassign', [AdminSupportController::class, 'reassign'], [AdminOnlyMiddleware::class, $adminPerm('support.manage'), CsrfMiddleware::class]);
+
+$router->get('/admin/inquiries', [AdminInquiryController::class, 'index'], [AdminOnlyMiddleware::class, $adminPerm('inquiries.view')]);
+$router->get('/admin/inquiries/{id}', [AdminInquiryController::class, 'detail'], [AdminOnlyMiddleware::class, $adminPerm('inquiries.view')]);
+$router->post('/admin/inquiries/{id}/update', [AdminInquiryController::class, 'update'], [AdminOnlyMiddleware::class, $adminPerm('inquiries.manage'), CsrfMiddleware::class]);
+
+$router->get('/admin/cms', [AdminCmsController::class, 'index'], [AdminOnlyMiddleware::class, $adminPerm('cms.view')]);
+$router->get('/admin/cms/preview', [AdminCmsController::class, 'preview'], [AdminOnlyMiddleware::class, $adminPerm('cms.view')]);
+$router->post('/admin/cms/save', [AdminCmsController::class, 'save'], [AdminOnlyMiddleware::class, $adminPerm('cms.manage'), CsrfMiddleware::class]);
+$router->post('/admin/cms/revisions/{id}/restore', [AdminCmsController::class, 'restoreRevision'], [AdminOnlyMiddleware::class, $adminPerm('cms.manage'), CsrfMiddleware::class]);
+$router->get('/admin/legal', [AdminCmsController::class, 'legal'], [AdminOnlyMiddleware::class, $adminPerm('legal.manage')]);
+$router->get('/admin/footer', [AdminCmsController::class, 'footer'], [AdminOnlyMiddleware::class, $adminPerm('cms.view')]);
+
+$router->get('/admin/blogs', [AdminBlogController::class, 'index'], [AdminOnlyMiddleware::class, $adminPerm('blogs.view')]);
+$router->post('/admin/blogs/save', [AdminBlogController::class, 'save'], [AdminOnlyMiddleware::class, $adminPerm('blogs.manage'), CsrfMiddleware::class]);
+$router->post('/admin/blogs/{id}/status', [AdminBlogController::class, 'status'], [AdminOnlyMiddleware::class, $adminPerm('blogs.manage'), CsrfMiddleware::class]);
+$router->post('/admin/blogs/{id}/delete', [AdminBlogController::class, 'delete'], [AdminOnlyMiddleware::class, $adminPerm('blogs.manage'), CsrfMiddleware::class]);
+
 $router->get('/favicon.ico', static function (): void {
     http_response_code(204);
 });
@@ -293,7 +348,7 @@ $router->get('/health', static function (): void {
         'status' => 'ok',
         'app' => 'COLLABZA',
         'php_version' => PHP_VERSION,
-        'phase' => '10',
+        'phase' => '12',
     ]);
 });
 

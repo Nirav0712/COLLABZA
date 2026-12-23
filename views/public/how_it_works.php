@@ -1,12 +1,24 @@
+<?php
+$hHero = $cms['hero'] ?? [];
+$hSteps = $cms['steps'] ?? [];
+?>
 <section class="page-header">
     <div class="container">
-        <span class="pill pill-indigo">Platform Architecture &amp; Trust</span>
-        <h1>How COLLABZA Works</h1>
-        <p>Designed around strict privacy protection, mandatory creator KYC, independent local ranking, and fair staged lead access.</p>
+        <span class="pill pill-indigo"><?= e((string) ($hHero['extra']['badge'] ?? 'Platform Architecture & Trust')) ?></span>
+        <h1><?= e((string) ($hHero['title'] ?? 'How COLLABZA Works')) ?></h1>
+        <p><?= e((string) ($hHero['subtitle'] ?? 'Designed around strict privacy protection, mandatory creator KYC, independent local ranking, and fair staged lead access.')) ?></p>
     </div>
 </section>
 
 <section class="section">
+    <?php if (!empty($hSteps['body_html']) && (int) ($hSteps['is_visible'] ?? 1) === 1): ?>
+        <div class="container" style="margin-bottom:20px;">
+            <div class="card">
+                <h2 style="margin:0 0 8px;"><?= e((string) ($hSteps['title'] ?? '')) ?></h2>
+                <div class="rich-content"><?= (string) $hSteps['body_html'] ?></div>
+            </div>
+        </div>
+    <?php endif; ?>
     <div class="container grid-3">
         <div id="privacy" class="card">
             <div class="icon-box">01</div>

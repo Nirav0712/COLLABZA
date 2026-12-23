@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Core\Auth;
 use App\Core\Bootstrap;
 use App\Core\Request;
 use App\Core\Response;
@@ -11,6 +12,7 @@ use App\Core\View;
 use App\Models\PackageModel;
 use App\Models\ProfileModel;
 use App\Models\TaxonomyModel;
+use App\Services\CmsService;
 use Throwable;
 
 /**
@@ -32,6 +34,8 @@ final class HomeController
 
         try {
             $pdo = Bootstrap::db();
+            $preview = $request->query('cms_preview') === '1' && Auth::hasPermission('cms.view');
+            $cms = (new CmsService($pdo))->pageData('home', $preview);
             $categories = (new TaxonomyModel($pdo))->activeCategories();
             $dbCreators = (new ProfileModel($pdo))->searchPublicCreators([]);
             $featuredCreators = $this->formatCreatorCards(array_slice($dbCreators, 0, 4));
@@ -58,6 +62,7 @@ final class HomeController
             'featuredCreators' => $featuredCreators,
             'packages' => $packages,
             'stats' => $stats,
+            'cms' => $cms ?? \App\Services\CmsService::defaultCatalog()['home'],
         ]);
         Response::html($html);
     }
@@ -70,6 +75,8 @@ final class HomeController
         $type = trim((string) $request->query('type', ''));
 
         $pdo = Bootstrap::db();
+        $preview = $request->query('cms_preview') === '1' && Auth::hasPermission('cms.view');
+        $cms = (new CmsService($pdo))->pageData('creators', $preview);
         $dbCategories = (new TaxonomyModel($pdo))->activeCategories();
         $dbCreators = (new ProfileModel($pdo))->searchPublicCreators([
             'q' => $query,
@@ -88,6 +95,7 @@ final class HomeController
             'initialQuery' => $query,
             'initialCategory' => $category,
             'initialCity' => $city,
+            'cms' => $cms,
         ]);
         Response::html($html);
     }
@@ -95,6 +103,8 @@ final class HomeController
     public function requirements(Request $request): void
     {
         $pdo = Bootstrap::db();
+        $preview = $request->query('cms_preview') === '1' && Auth::hasPermission('cms.view');
+        $cms = (new CmsService($pdo))->pageData('requirements', $preview);
         $categories = (new TaxonomyModel($pdo))->activeCategories();
 
         $rows = $pdo->query(
@@ -156,6 +166,7 @@ final class HomeController
             'currentPath' => '/requirements',
             'requirements' => $requirements,
             'categories' => $categories,
+            'cms' => $cms,
         ]);
         Response::html($html);
     }
@@ -163,21 +174,27 @@ final class HomeController
     public function pricing(Request $request): void
     {
         $pdo = Bootstrap::db();
+        $preview = $request->query('cms_preview') === '1' && Auth::hasPermission('cms.view');
+        $cms = (new CmsService($pdo))->pageData('pricing', $preview);
         $packages = $this->formatPackageCards((new PackageModel($pdo))->availableForCreators());
 
         $html = View::render('public/pricing', [
             'pageTitle' => 'Annual Creator Memberships & Ranking Slabs — COLLABZA',
             'currentPath' => '/pricing',
             'packages' => $packages,
+            'cms' => $cms,
         ]);
         Response::html($html);
     }
 
     public function howItWorks(Request $request): void
     {
+        $preview = $request->query('cms_preview') === '1' && Auth::hasPermission('cms.view');
+        $cms = (new CmsService(Bootstrap::db()))->pageData('how_it_works', $preview);
         $html = View::render('public/how_it_works', [
             'pageTitle' => 'How COLLABZA Works — Privacy, KYC & Staged Leads',
             'currentPath' => '/how-it-works',
+            'cms' => $cms,
         ]);
         Response::html($html);
     }

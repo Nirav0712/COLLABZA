@@ -1,12 +1,25 @@
+<?php
+$cms = $cms ?? [];
+$hero = $cms['hero'] ?? [];
+$intro = $cms['intro'] ?? [];
+$how = $cms['how_it_works'] ?? [];
+$features = $cms['features'] ?? [];
+$trust = $cms['trust'] ?? [];
+$statsCms = $cms['stats'] ?? [];
+$statsExtra = is_array($statsCms['extra'] ?? null) ? $statsCms['extra'] : [];
+?>
 <section class="hero">
     <div class="container hero-grid">
         <div>
-            <span class="pill pill-indigo">Where Brands Meet Creators</span>
-            <h1>Hire KYC-verified creators ranked right in your <span class="brand-gradient-text">city &amp; locality.</span></h1>
+            <span class="pill pill-indigo"><?= e((string) ($hero['extra']['badge'] ?? 'Where Brands Meet Creators')) ?></span>
+            <h1><?= e((string) ($hero['title'] ?? 'Hire KYC-verified creators ranked right in your city & locality.')) ?></h1>
             <div class="brand-accent-bar" style="margin:0 0 18px;"></div>
             <p class="lead">
-                Publish brand campaign requirements for free, receive structured quotations from vetted talent, and collaborate with built-in privacy protection.
+                <?= e((string) ($hero['subtitle'] ?? 'Publish brand campaign requirements for free, receive structured quotations from vetted talent, and collaborate with built-in privacy protection.')) ?>
             </p>
+            <?php if (!empty($hero['body_html'])): ?>
+                <div class="rich-content" style="margin-bottom:14px;"><?= (string) $hero['body_html'] ?></div>
+            <?php endif; ?>
 
             <form action="<?= url('/creators') ?>" method="GET" class="hero-search-card">
                 <div class="search-field">
@@ -30,9 +43,14 @@
             </form>
 
             <div class="hero-cta-row">
-                <a href="<?= url('/register?role=brand') ?>" class="btn btn-dark btn-lg">Post a Requirement Free</a>
-                <a href="<?= url('/register?role=creator') ?>" class="btn btn-outline btn-lg">Join as a Creator</a>
+                <a href="<?= url((string) ($hero['cta_url'] ?? '/register?role=brand')) ?>" class="btn btn-dark btn-lg"><?= e((string) ($hero['cta_text'] ?? 'Post a Requirement Free')) ?></a>
+                <a href="<?= url((string) ($hero['extra']['secondary_cta_url'] ?? '/register?role=creator')) ?>" class="btn btn-outline btn-lg"><?= e((string) ($hero['extra']['secondary_cta_text'] ?? 'Join as a Creator')) ?></a>
             </div>
+            <?php if (!empty($hero['image_path'])): ?>
+                <div style="margin-top:18px;">
+                    <img src="<?= e((string) $hero['image_path']) ?>" alt="<?= e((string) ($hero['image_alt'] ?? 'COLLABZA Showcase')) ?>" style="max-width:100%;max-height:220px;border-radius:12px;object-fit:cover;">
+                </div>
+            <?php endif; ?>
         </div>
 
         <div class="hero-visual-panel" aria-label="Hyperlocal Ranking Preview">
@@ -77,37 +95,40 @@
         </div>
     </div>
 
+    <?php if ((int) ($statsCms['is_visible'] ?? 1) === 1): ?>
     <div class="container">
         <div class="stats-strip">
             <div class="stat-item">
                 <strong><?= (int) ($stats['creators'] ?? 0) ?> Creators</strong>
-                <span>Registered on COLLABZA</span>
+                <span><?= e((string) ($statsExtra['creators_label'] ?? 'Registered on COLLABZA')) ?></span>
             </div>
             <div class="stat-item">
                 <strong><?= (int) ($stats['brands'] ?? 0) ?> Brands</strong>
-                <span>Active brand accounts</span>
+                <span><?= e((string) ($statsExtra['brands_label'] ?? 'Active brand accounts')) ?></span>
             </div>
             <div class="stat-item">
                 <strong><?= (int) ($stats['verified_creators'] ?? 0) ?> KYC Verified</strong>
-                <span>Admin-verified professionals</span>
+                <span><?= e((string) ($statsExtra['verified_label'] ?? 'Admin-verified professionals')) ?></span>
             </div>
             <div class="stat-item">
                 <strong><?= (int) ($stats['open_requirements'] ?? 0) ?> Open Briefs</strong>
-                <span>Live brand requirements</span>
+                <span><?= e((string) ($statsExtra['requirements_label'] ?? 'Live brand requirements')) ?></span>
             </div>
         </div>
     </div>
+    <?php endif; ?>
 </section>
 
+<?php if ((int) ($intro['is_visible'] ?? 1) === 1): ?>
 <section class="section">
     <div class="container">
         <div class="section-head">
             <div>
-                <span class="pill pill-indigo">Creative Categories</span>
-                <h2>Every creative discipline in one marketplace</h2>
-                <p>Browse specialists across content creation, design, photography, video production, and full-service agencies.</p>
+                <span class="pill pill-indigo"><?= e((string) ($intro['extra']['badge'] ?? 'Creative Categories')) ?></span>
+                <h2><?= e((string) ($intro['title'] ?? 'Every creative discipline in one marketplace')) ?></h2>
+                <p><?= e((string) ($intro['subtitle'] ?? 'Browse specialists across content creation, design, photography, video production, and full-service agencies.')) ?></p>
             </div>
-            <a href="<?= url('/creators') ?>" class="btn btn-outline">Browse All Categories</a>
+            <a href="<?= url((string) ($intro['cta_url'] ?? '/creators')) ?>" class="btn btn-outline"><?= e((string) ($intro['cta_text'] ?? 'Browse All Categories')) ?></a>
         </div>
 
         <?php if ($categories === []): ?>
@@ -131,14 +152,16 @@
         <?php endif; ?>
     </div>
 </section>
+<?php endif; ?>
 
+<?php if ((int) ($how['is_visible'] ?? 1) === 1): ?>
 <section class="section section-surface">
     <div class="container">
         <div class="section-head">
             <div>
-                <span class="pill pill-amber">Workflow</span>
-                <h2>Built for transparent brand-creator collaboration</h2>
-                <p>Switch roles to see how COLLABZA protects privacy while accelerating qualified quotations.</p>
+                <span class="pill pill-amber"><?= e((string) ($how['extra']['badge'] ?? 'Workflow')) ?></span>
+                <h2><?= e((string) ($how['title'] ?? 'Built for transparent brand-creator collaboration')) ?></h2>
+                <p><?= e((string) ($how['subtitle'] ?? 'Switch roles to see how COLLABZA protects privacy while accelerating qualified quotations.')) ?></p>
             </div>
 
             <div class="tab-bar" role="tablist" aria-label="Workflow Tabs">
@@ -184,6 +207,24 @@
         </div>
     </div>
 </section>
+<?php endif; ?>
+
+<?php if ((int) ($features['is_visible'] ?? 1) === 1 && (!empty($features['title']) || !empty($features['body_html']))): ?>
+<section class="section">
+    <div class="container">
+        <div class="card" style="padding:26px;">
+            <span class="pill pill-indigo"><?= e((string) ($features['extra']['badge'] ?? 'Platform Highlights')) ?></span>
+            <h2 style="margin:10px 0 8px;"><?= e((string) ($features['title'] ?? 'Engineered for high-trust collaboration')) ?></h2>
+            <?php if (!empty($features['subtitle'])): ?>
+                <p class="muted" style="margin:0 0 12px;"><?= e((string) $features['subtitle']) ?></p>
+            <?php endif; ?>
+            <?php if (!empty($features['body_html'])): ?>
+                <div class="rich-content"><?= (string) $features['body_html'] ?></div>
+            <?php endif; ?>
+        </div>
+    </div>
+</section>
+<?php endif; ?>
 
 <section class="section">
     <div class="container">
@@ -267,18 +308,20 @@
     </div>
 </section>
 
+<?php if ((int) ($trust['is_visible'] ?? 1) === 1): ?>
 <section class="section">
     <div class="container">
         <div class="cta-banner">
             <div>
-                <span class="pill pill-indigo" style="background:rgba(40,103,232,0.22);color:#FFFFFF;border:1px solid rgba(255,255,255,0.18);">Ready to Collaborate?</span>
-                <h2 style="margin:10px 0 0;font-size:clamp(1.5rem,2.6vw,2rem);">Launch your next campaign or claim your locality rank.</h2>
-                <p>Brands publish requirements for free. Verified creators win qualified leads without cold-calling spam.</p>
+                <span class="pill pill-indigo" style="background:rgba(40,103,232,0.22);color:#FFFFFF;border:1px solid rgba(255,255,255,0.18);"><?= e((string) ($trust['extra']['badge'] ?? 'Get Started')) ?></span>
+                <h2 style="margin:10px 0 0;font-size:clamp(1.5rem,2.6vw,2rem);"><?= e((string) ($trust['title'] ?? 'Launch your next campaign or claim your locality rank.')) ?></h2>
+                <p><?= e((string) ($trust['subtitle'] ?? 'Brands publish requirements for free. Verified creators win qualified leads without cold-calling spam.')) ?></p>
             </div>
             <div style="display:flex;flex-wrap:wrap;gap:12px;">
-                <a href="<?= url('/register?role=brand') ?>" class="btn btn-primary btn-lg">Register as Brand</a>
-                <a href="<?= url('/register?role=creator') ?>" class="btn btn-outline btn-lg" style="background:rgba(255,255,255,0.08);color:#fff;border-color:rgba(255,255,255,0.24);">Register as Creator</a>
+                <a href="<?= url((string) ($trust['cta_url'] ?? '/register?role=brand')) ?>" class="btn btn-primary btn-lg"><?= e((string) ($trust['cta_text'] ?? 'Register Brand Free')) ?></a>
+                <a href="<?= url((string) ($trust['extra']['secondary_cta_url'] ?? '/register?role=creator')) ?>" class="btn btn-outline btn-lg" style="background:rgba(255,255,255,0.08);color:#fff;border-color:rgba(255,255,255,0.24);"><?= e((string) ($trust['extra']['secondary_cta_text'] ?? 'Join as Creator')) ?></a>
             </div>
         </div>
     </div>
 </section>
+<?php endif; ?>

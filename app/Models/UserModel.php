@@ -119,17 +119,49 @@ final class UserModel
             $email = Sanitizer::normalizeEmail((string) $data['email']);
             $passwordHash = password_hash((string) $data['password'], PASSWORD_DEFAULT);
 
-            $userStmt = $db->prepare(
-                "INSERT INTO `users` (`uuid`, `full_name`, `email`, `password_hash`, `role`, `status`, `terms_accepted_at`)
-                 VALUES (:uuid, :full_name, :email, :password_hash, :role, 'active', NOW())"
-            );
-            $userStmt->execute([
-                ':uuid' => $uuid,
-                ':full_name' => Sanitizer::cleanString((string) $data['full_name']),
-                ':email' => $email,
-                ':password_hash' => $passwordHash,
-                ':role' => $role,
-            ]);
+            $hasConsentCols = (int) $db->query(
+                "SELECT COUNT(*) FROM `information_schema`.`COLUMNS`
+                 WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'users' AND `COLUMN_NAME` = 'terms_version'"
+            )->fetchColumn() > 0;
+
+            if ($hasConsentCols) {
+                $termsVer = Sanitizer::cleanText((string) ($data['terms_version'] ?? 'v1.0'), 40) ?: 'v1.0';
+                $privacyVer = Sanitizer::cleanText((string) ($data['privacy_version'] ?? 'v1.0'), 40) ?: 'v1.0';
+                $mktConsent = !empty($data['marketing_consent']) ? 1 : 0;
+                $mktAt = $mktConsent === 1 ? date('Y-m-d H:i:s') : null;
+
+                $userStmt = $db->prepare(
+                    "INSERT INTO `users`
+                     (`uuid`, `full_name`, `email`, `password_hash`, `role`, `status`,
+                      `terms_accepted_at`, `terms_version`, `privacy_accepted_at`, `privacy_version`, `marketing_consent`, `marketing_consent_at`)
+                     VALUES
+                     (:uuid, :full_name, :email, :password_hash, :role, 'active',
+                      NOW(), :tver, NOW(), :pver, :mkt, :mkt_at)"
+                );
+                $userStmt->execute([
+                    ':uuid' => $uuid,
+                    ':full_name' => Sanitizer::cleanString((string) $data['full_name']),
+                    ':email' => $email,
+                    ':password_hash' => $passwordHash,
+                    ':role' => $role,
+                    ':tver' => $termsVer,
+                    ':pver' => $privacyVer,
+                    ':mkt' => $mktConsent,
+                    ':mkt_at' => $mktAt,
+                ]);
+            } else {
+                $userStmt = $db->prepare(
+                    "INSERT INTO `users` (`uuid`, `full_name`, `email`, `password_hash`, `role`, `status`, `terms_accepted_at`)
+                     VALUES (:uuid, :full_name, :email, :password_hash, :role, 'active', NOW())"
+                );
+                $userStmt->execute([
+                    ':uuid' => $uuid,
+                    ':full_name' => Sanitizer::cleanString((string) $data['full_name']),
+                    ':email' => $email,
+                    ':password_hash' => $passwordHash,
+                    ':role' => $role,
+                ]);
+            }
 
             $userId = (int) $db->lastInsertId();
             $displayName = Sanitizer::cleanString((string) $data['display_name']);

@@ -41,6 +41,8 @@ final class AdminRbacService
             'Community & Analytics' => ['followers.view', 'followers.manage', 'reviews.view', 'reviews.manage', 'notifications.view', 'notifications.manage', 'analytics.view', 'analytics.export'],
             'Platform & Reports' => ['categories.view', 'categories.manage', 'locations.view', 'locations.manage', 'reports.view', 'reports.export', 'reports.manage'],
             'Franchise & Territories' => ['partners.view', 'partners.manage', 'territories.manage', 'partner_staff.manage', 'partner_reports.view'],
+            'Communication & Support' => ['support.view', 'support.reply', 'support.manage', 'support.categories.manage', 'inquiries.view', 'inquiries.manage'],
+            'Website & Blogs' => ['cms.view', 'cms.manage', 'cms.publish', 'blogs.view', 'blogs.manage', 'blogs.publish', 'legal.manage'],
             'System & Governance' => ['admins.view', 'admins.manage', 'roles.view', 'roles.manage', 'permissions.manage', 'settings.view', 'settings.manage', 'audit_logs.view', 'audit_logs.export'],
         ];
     }

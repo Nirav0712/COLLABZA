@@ -1312,6 +1312,11 @@ CREATE TABLE `users` (
   `status` enum('active','suspended','pending','deactivated','deleted') NOT NULL DEFAULT 'active',
   `email_verified_at` datetime DEFAULT NULL,
   `terms_accepted_at` datetime DEFAULT NULL,
+  `terms_version` varchar(40) DEFAULT NULL,
+  `privacy_accepted_at` datetime DEFAULT NULL,
+  `privacy_version` varchar(40) DEFAULT NULL,
+  `marketing_consent` tinyint(1) NOT NULL DEFAULT 0,
+  `marketing_consent_at` datetime DEFAULT NULL,
   `reset_token_hash` varchar(255) DEFAULT NULL,
   `reset_token_expires_at` datetime DEFAULT NULL,
   `last_login_at` datetime DEFAULT NULL,
@@ -1357,6 +1362,238 @@ CREATE TABLE `verifications` (
   CONSTRAINT `fk_verifications_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB AUTO_INCREMENT=35 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Phase 12 Tables: Website CMS, Legal Pages, Blogs, Support Ticketing, Contact Inquiries
+--
+CREATE TABLE IF NOT EXISTS `cms_sections` (
+  `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
+  `page_key` varchar(60) NOT NULL,
+  `section_key` varchar(80) NOT NULL,
+  `title` varchar(220) DEFAULT NULL,
+  `subtitle` varchar(500) DEFAULT NULL,
+  `body_html` longtext DEFAULT NULL,
+  `cta_text` varchar(100) DEFAULT NULL,
+  `cta_url` varchar(255) DEFAULT NULL,
+  `image_path` varchar(255) DEFAULT NULL,
+  `image_alt` varchar(200) DEFAULT NULL,
+  `extra_json` longtext DEFAULT NULL,
+  `display_order` int(11) NOT NULL DEFAULT 0,
+  `is_visible` tinyint(1) NOT NULL DEFAULT 1,
+  `status` enum('draft','published') NOT NULL DEFAULT 'published',
+  `draft_payload_json` longtext DEFAULT NULL,
+  `draft_updated_by` bigint(20) unsigned DEFAULT NULL,
+  `published_by` bigint(20) unsigned DEFAULT NULL,
+  `published_at` datetime DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_cms_page_section` (`page_key`,`section_key`),
+  KEY `idx_cms_page_order` (`page_key`,`display_order`,`is_visible`),
+  CONSTRAINT `fk_cms_draft_user` FOREIGN KEY (`draft_updated_by`) REFERENCES `users` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
+  CONSTRAINT `fk_cms_pub_user` FOREIGN KEY (`published_by`) REFERENCES `users` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `cms_revisions` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `section_id` int(10) unsigned NOT NULL,
+  `revision_no` int(10) unsigned NOT NULL DEFAULT 1,
+  `action_type` enum('draft','publish','restore') NOT NULL DEFAULT 'publish',
+  `snapshot_json` longtext NOT NULL,
+  `change_note` varchar(255) DEFAULT NULL,
+  `created_by` bigint(20) unsigned DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_cms_rev_section` (`section_id`,`revision_no`),
+  CONSTRAINT `fk_cms_rev_section` FOREIGN KEY (`section_id`) REFERENCES `cms_sections` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_cms_rev_actor` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `blog_categories` (
+  `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
+  `name` varchar(100) NOT NULL,
+  `slug` varchar(120) NOT NULL,
+  `description` varchar(255) DEFAULT NULL,
+  `is_active` tinyint(1) NOT NULL DEFAULT 1,
+  `sort_order` int(11) NOT NULL DEFAULT 0,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_blog_cat_slug` (`slug`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `blogs` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `category_id` int(10) unsigned DEFAULT NULL,
+  `title` varchar(220) NOT NULL,
+  `slug` varchar(240) NOT NULL,
+  `excerpt` varchar(500) DEFAULT NULL,
+  `content_html` longtext NOT NULL,
+  `tags_csv` varchar(255) DEFAULT NULL,
+  `featured_image` varchar(255) DEFAULT NULL,
+  `image_alt` varchar(200) DEFAULT NULL,
+  `author_name` varchar(120) NOT NULL DEFAULT 'COLLABZA Editorial Team',
+  `author_user_id` bigint(20) unsigned DEFAULT NULL,
+  `seo_title` varchar(220) DEFAULT NULL,
+  `seo_description` varchar(320) DEFAULT NULL,
+  `canonical_url` varchar(255) DEFAULT NULL,
+  `is_featured` tinyint(1) NOT NULL DEFAULT 0,
+  `status` enum('draft','published','scheduled','archived') NOT NULL DEFAULT 'draft',
+  `published_at` datetime DEFAULT NULL,
+  `views_count` int(10) unsigned NOT NULL DEFAULT 0,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_blogs_slug` (`slug`),
+  KEY `idx_blogs_status_pub` (`status`,`published_at`,`is_featured`),
+  KEY `idx_blogs_category` (`category_id`),
+  CONSTRAINT `fk_blogs_category` FOREIGN KEY (`category_id`) REFERENCES `blog_categories` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
+  CONSTRAINT `fk_blogs_author` FOREIGN KEY (`author_user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `support_categories` (
+  `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
+  `name` varchar(120) NOT NULL,
+  `slug` varchar(140) NOT NULL,
+  `description` varchar(255) DEFAULT NULL,
+  `default_priority` enum('low','medium','high','urgent') NOT NULL DEFAULT 'medium',
+  `is_active` tinyint(1) NOT NULL DEFAULT 1,
+  `sort_order` int(11) NOT NULL DEFAULT 0,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_support_cat_slug` (`slug`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `support_tickets` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `ticket_ref` varchar(40) NOT NULL,
+  `user_id` bigint(20) unsigned NOT NULL,
+  `user_role` varchar(40) NOT NULL,
+  `category_id` int(10) unsigned DEFAULT NULL,
+  `related_module` varchar(80) DEFAULT NULL,
+  `subject` varchar(200) NOT NULL,
+  `description` text NOT NULL,
+  `priority` enum('low','medium','high','urgent') NOT NULL DEFAULT 'medium',
+  `status` enum('open','assigned','in_progress','waiting_user','resolved','closed','escalated') NOT NULL DEFAULT 'open',
+  `country_id` int(10) unsigned DEFAULT NULL,
+  `state_id` int(10) unsigned DEFAULT NULL,
+  `city_id` int(10) unsigned DEFAULT NULL,
+  `locality_id` int(10) unsigned DEFAULT NULL,
+  `assigned_partner_id` bigint(20) unsigned DEFAULT NULL,
+  `assigned_staff_user_id` bigint(20) unsigned DEFAULT NULL,
+  `assigned_queue` enum('partner','superadmin') NOT NULL DEFAULT 'superadmin',
+  `attachment_path` varchar(255) DEFAULT NULL,
+  `sla_deadline_at` datetime NOT NULL,
+  `last_activity_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `resolved_at` datetime DEFAULT NULL,
+  `closed_at` datetime DEFAULT NULL,
+  `escalated_at` datetime DEFAULT NULL,
+  `escalation_reason` varchar(255) DEFAULT NULL,
+  `is_escalated` tinyint(1) NOT NULL DEFAULT 0,
+  `reopened_count` int(10) unsigned NOT NULL DEFAULT 0,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_support_ticket_ref` (`ticket_ref`),
+  KEY `idx_st_user_status` (`user_id`,`status`),
+  KEY `idx_st_partner_status` (`assigned_partner_id`,`status`),
+  KEY `idx_st_city_status` (`city_id`,`status`),
+  KEY `idx_st_sla_esc` (`status`,`is_escalated`,`sla_deadline_at`),
+  CONSTRAINT `fk_st_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_st_category` FOREIGN KEY (`category_id`) REFERENCES `support_categories` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
+  CONSTRAINT `fk_st_partner` FOREIGN KEY (`assigned_partner_id`) REFERENCES `partners` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
+  CONSTRAINT `fk_st_staff` FOREIGN KEY (`assigned_staff_user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `support_ticket_messages` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `ticket_id` bigint(20) unsigned NOT NULL,
+  `sender_user_id` bigint(20) unsigned DEFAULT NULL,
+  `sender_role` varchar(40) NOT NULL,
+  `is_internal` tinyint(1) NOT NULL DEFAULT 0,
+  `message` text NOT NULL,
+  `attachment_path` varchar(255) DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_stm_ticket_internal` (`ticket_id`,`is_internal`,`created_at`),
+  CONSTRAINT `fk_stm_ticket` FOREIGN KEY (`ticket_id`) REFERENCES `support_tickets` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_stm_sender` FOREIGN KEY (`sender_user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `support_ticket_assignments` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `ticket_id` bigint(20) unsigned NOT NULL,
+  `from_queue` varchar(30) DEFAULT NULL,
+  `to_queue` varchar(30) NOT NULL,
+  `from_partner_id` bigint(20) unsigned DEFAULT NULL,
+  `to_partner_id` bigint(20) unsigned DEFAULT NULL,
+  `assigned_staff_user_id` bigint(20) unsigned DEFAULT NULL,
+  `city_id` int(10) unsigned DEFAULT NULL,
+  `reason` varchar(255) DEFAULT NULL,
+  `actor_user_id` bigint(20) unsigned DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_sta_ticket_created` (`ticket_id`,`created_at`),
+  CONSTRAINT `fk_sta_ticket` FOREIGN KEY (`ticket_id`) REFERENCES `support_tickets` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_sta_to_partner` FOREIGN KEY (`to_partner_id`) REFERENCES `partners` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
+  CONSTRAINT `fk_sta_actor` FOREIGN KEY (`actor_user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `support_ticket_escalations` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `ticket_id` bigint(20) unsigned NOT NULL,
+  `reopen_cycle` int(10) unsigned NOT NULL DEFAULT 0,
+  `previous_queue` varchar(30) DEFAULT NULL,
+  `previous_partner_id` bigint(20) unsigned DEFAULT NULL,
+  `sla_deadline_at` datetime NOT NULL,
+  `escalated_at` datetime NOT NULL,
+  `overdue_minutes` int(10) unsigned NOT NULL DEFAULT 0,
+  `reason` varchar(255) NOT NULL,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_ste_ticket_cycle` (`ticket_id`,`reopen_cycle`),
+  KEY `idx_ste_escalated_at` (`escalated_at`),
+  CONSTRAINT `fk_ste_ticket` FOREIGN KEY (`ticket_id`) REFERENCES `support_tickets` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `contact_inquiries` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `inquiry_ref` varchar(40) NOT NULL,
+  `name` varchar(120) NOT NULL,
+  `email` varchar(191) NOT NULL,
+  `organization` varchar(150) DEFAULT NULL,
+  `inquiry_type` varchar(60) NOT NULL,
+  `subject` varchar(200) NOT NULL,
+  `city_name` varchar(120) DEFAULT NULL,
+  `message` text NOT NULL,
+  `attachment_path` varchar(255) DEFAULT NULL,
+  `status` enum('new','under_review','in_progress','responded','closed','archived') NOT NULL DEFAULT 'new',
+  `assigned_admin_id` bigint(20) unsigned DEFAULT NULL,
+  `responded_at` datetime DEFAULT NULL,
+  `submitter_ip` varchar(45) DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_contact_inquiry_ref` (`inquiry_ref`),
+  KEY `idx_ci_status_created` (`status`,`created_at`),
+  KEY `idx_ci_type_status` (`inquiry_type`,`status`),
+  CONSTRAINT `fk_ci_assigned_admin` FOREIGN KEY (`assigned_admin_id`) REFERENCES `users` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `contact_inquiry_notes` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `inquiry_id` bigint(20) unsigned NOT NULL,
+  `actor_user_id` bigint(20) unsigned DEFAULT NULL,
+  `note_type` enum('status_change','assignment','internal_note') NOT NULL DEFAULT 'internal_note',
+  `status_after` varchar(30) DEFAULT NULL,
+  `note` text NOT NULL,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_cin_inquiry_created` (`inquiry_id`,`created_at`),
+  CONSTRAINT `fk_cin_inquiry` FOREIGN KEY (`inquiry_id`) REFERENCES `contact_inquiries` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_cin_actor` FOREIGN KEY (`actor_user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
 -- MariaDB 12.3+ compatible triggers replacing #1901 generated columns
