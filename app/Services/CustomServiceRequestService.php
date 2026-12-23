@@ -107,6 +107,9 @@ final class CustomServiceRequestService
      */
     public function listForUser(int $userId, int $limit = 20): array
     {
+        if (!$this->tableExists()) {
+            return [];
+        }
         $stmt = $this->pdo->prepare(
             "SELECT r.*, c.`name` AS `parent_category_name`, sc.`name` AS `approved_subcategory_name`
              FROM `custom_service_requests` r
@@ -125,6 +128,9 @@ final class CustomServiceRequestService
      */
     public function listForAdmin(string $status = 'pending', string $search = '', int $limit = 100): array
     {
+        if (!$this->tableExists()) {
+            return [];
+        }
         $where = [];
         $params = [];
         if (in_array($status, ['pending', 'approved', 'rejected'], true)) {
@@ -164,7 +170,18 @@ final class CustomServiceRequestService
 
     public function pendingCount(): int
     {
+        if (!$this->tableExists()) {
+            return 0;
+        }
         return (int) $this->pdo->query("SELECT COUNT(*) FROM `custom_service_requests` WHERE `status` = 'pending'")->fetchColumn();
+    }
+
+    private function tableExists(): bool
+    {
+        return (int) $this->pdo->query(
+            "SELECT COUNT(*) FROM `information_schema`.`TABLES`
+             WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'custom_service_requests'"
+        )->fetchColumn() > 0;
     }
 
     public function approve(

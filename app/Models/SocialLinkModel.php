@@ -14,10 +14,23 @@ use PDO;
 final class SocialLinkModel
 {
     private PDO $pdo;
+    private ?bool $hasCustomIconCol = null;
 
     public function __construct(PDO $pdo)
     {
         $this->pdo = $pdo;
+    }
+
+    private function hasCustomIconColumn(): bool
+    {
+        if ($this->hasCustomIconCol !== null) {
+            return $this->hasCustomIconCol;
+        }
+        $stmt = $this->pdo->query(
+            "SELECT COUNT(*) FROM `information_schema`.`COLUMNS`
+             WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'social_links' AND `COLUMN_NAME` = 'custom_icon'"
+        );
+        return $this->hasCustomIconCol = ((int) $stmt->fetchColumn()) > 0;
     }
 
     /**
@@ -97,19 +110,35 @@ final class SocialLinkModel
             $nextOrder = max(0, $sortOrder);
         }
 
-        $stmt = $this->pdo->prepare(
-            "INSERT INTO `social_links` (`user_id`, `platform`, `custom_icon`, `title`, `url`, `sort_order`, `is_active`)
-             VALUES (:uid, :platform, :custom_icon, :title, :url, :sort_order, :is_active)"
-        );
-        $stmt->execute([
-            ':uid' => $ownerUserId,
-            ':platform' => $canonical,
-            ':custom_icon' => $icon,
-            ':title' => $title !== null && trim($title) !== '' ? Sanitizer::cleanString($title) : null,
-            ':url' => $url,
-            ':sort_order' => $nextOrder,
-            ':is_active' => $isActive ? 1 : 0,
-        ]);
+        $hasCustomIcon = $this->hasCustomIconColumn();
+        if ($hasCustomIcon) {
+            $stmt = $this->pdo->prepare(
+                "INSERT INTO `social_links` (`user_id`, `platform`, `custom_icon`, `title`, `url`, `sort_order`, `is_active`)
+                 VALUES (:uid, :platform, :custom_icon, :title, :url, :sort_order, :is_active)"
+            );
+            $stmt->execute([
+                ':uid' => $ownerUserId,
+                ':platform' => $canonical,
+                ':custom_icon' => $icon,
+                ':title' => $title !== null && trim($title) !== '' ? Sanitizer::cleanString($title) : null,
+                ':url' => $url,
+                ':sort_order' => $nextOrder,
+                ':is_active' => $isActive ? 1 : 0,
+            ]);
+        } else {
+            $stmt = $this->pdo->prepare(
+                "INSERT INTO `social_links` (`user_id`, `platform`, `title`, `url`, `sort_order`, `is_active`)
+                 VALUES (:uid, :platform, :title, :url, :sort_order, :is_active)"
+            );
+            $stmt->execute([
+                ':uid' => $ownerUserId,
+                ':platform' => $canonical,
+                ':title' => $title !== null && trim($title) !== '' ? Sanitizer::cleanString($title) : null,
+                ':url' => $url,
+                ':sort_order' => $nextOrder,
+                ':is_active' => $isActive ? 1 : 0,
+            ]);
+        }
         return (int) $this->pdo->lastInsertId();
     }
 
@@ -127,20 +156,22 @@ final class SocialLinkModel
         $icon = $canonical === 'custom' ? LinkValidatorService::normalizeCustomIcon($customIcon) : null;
 
         $sql = "UPDATE `social_links`
-                SET `platform` = :platform,
-                    `custom_icon` = :custom_icon,
-                    `title` = :title,
-                    `url` = :url,
-                    `is_active` = :is_active,";
+                SET `platform` = :platform,";
         $params = [
             ':platform' => $canonical,
-            ':custom_icon' => $icon,
             ':title' => $title !== null && trim($title) !== '' ? Sanitizer::cleanString($title) : null,
             ':url' => $url,
             ':is_active' => $isActive ? 1 : 0,
             ':id' => $linkId,
             ':uid' => $ownerUserId,
         ];
+        if ($this->hasCustomIconColumn()) {
+            $sql .= " `custom_icon` = :custom_icon,";
+            $params[':custom_icon'] = $icon;
+        }
+        $sql .= " `title` = :title,
+                    `url` = :url,
+                    `is_active` = :is_active,";
         if ($sortOrder !== null) {
             $sql .= " `sort_order` = :sort_order,";
             $params[':sort_order'] = max(0, $sortOrder);
