@@ -92,4 +92,27 @@ final class BlogController
         $xml .= "</urlset>\n";
         echo $xml;
     }
+
+    public function robots(Request $request): void
+    {
+        $baseUrl = rtrim((string) (Bootstrap::config('app')['url'] ?? 'http://127.0.0.1:8080'), '/');
+        header('Content-Type: text/plain; charset=UTF-8');
+        header('X-Content-Type-Options: nosniff');
+        echo "User-agent: *\n";
+        echo "Allow: /\n";
+        echo "Disallow: /admin/\n";
+        echo "Disallow: /brand/\n";
+        echo "Disallow: /creator/\n";
+        echo "Disallow: /dashboard\n";
+        echo "Disallow: /private/\n";
+        echo "Disallow: /conversations\n";
+        echo "Disallow: /notifications\n";
+        echo "Disallow: /analytics\n";
+        echo "Disallow: /followers\n";
+        echo "Disallow: /following\n";
+        echo "Disallow: /reviews\n";
+        echo "Disallow: /api/\n";
+        echo "\n";
+        echo 'Sitemap: ' . $baseUrl . "/sitemap.xml\n";
+    }
 }

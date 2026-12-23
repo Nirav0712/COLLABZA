@@ -310,6 +310,7 @@ $router->get('/cookie-policy', [LegalController::class, 'cookies']);
 $router->get('/blog', [BlogController::class, 'index']);
 $router->get('/blog/{slug}', [BlogController::class, 'show']);
 $router->get('/sitemap.xml', [BlogController::class, 'sitemap']);
+$router->get('/robots.txt', [BlogController::class, 'robots']);
 
 $router->get('/cities', [CityDirectoryController::class, 'index']);
 

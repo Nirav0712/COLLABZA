@@ -37,7 +37,7 @@ $statsExtra = is_array($statsCms['extra'] ?? null) ? $statsCms['extra'] : [];
                 </div>
                 <div class="search-field">
                     <label for="heroCity">City / Locality</label>
-                    <input id="heroCity" type="text" name="city" placeholder="Thaltej, Ahmedabad">
+                    <input id="heroCity" type="text" name="city" placeholder="Mumbai, Ahmedabad, Delhi">
                 </div>
                 <button type="submit" class="btn btn-primary">Search Talent</button>
             </form>

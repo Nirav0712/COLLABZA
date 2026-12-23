@@ -360,7 +360,7 @@ $validRoutePaths = [
     '/admin/territories', '/admin/territories/assign', '/admin/territories/transfer', '/admin/territories/reassign-user',
     '/admin/partner-staff', '/admin/partner-staff/store',
     '/admin/partner-memberships', '/admin/partner-payments', '/admin/partner-reports', '/admin/partner-reports/export', '/admin/partner-logs',
-    '/terms', '/privacy', '/cookie-policy', '/blog', '/sitemap.xml', '/cities', '/contact', '/contact/inquiry', '/contact/support', '/support', '/support/ticket/verify',
+    '/terms', '/privacy', '/cookie-policy', '/blog', '/sitemap.xml', '/robots.txt', '/cities', '/contact', '/contact/inquiry', '/contact/support', '/support', '/support/ticket/verify',
     '/dashboard/support', '/dashboard/support/store',
     '/admin/support', '/admin/support/categories', '/admin/support/categories/save',
     '/admin/cities', '/admin/cities/create',
@@ -2955,6 +2955,41 @@ if (in_array('--mysql', $argv ?? [], true)) {
             $mysqlPdo->prepare("DELETE FROM `cms_sections` WHERE `id` = :id")->execute([':id' => $sid]);
         }
     }
+
+    // =========================================================================
+    // PHASE 14 PRE-LAUNCH ACCEPTANCE, ROBOTS.TXT, HTTPS SESSION & DB INTEGRITY
+    // =========================================================================
+    $origHttps = $_SERVER['HTTPS'] ?? null;
+    $origProto = $_SERVER['HTTP_X_FORWARDED_PROTO'] ?? null;
+    $_SERVER['HTTPS'] = 'on';
+    $httpsDetected = Session::isHttpsRequest();
+    unset($_SERVER['HTTPS']);
+    $_SERVER['HTTP_X_FORWARDED_PROTO'] = 'https';
+    $proxyHttpsDetected = Session::isHttpsRequest();
+    if ($origHttps !== null) {
+        $_SERVER['HTTPS'] = $origHttps;
+    } else {
+        unset($_SERVER['HTTPS']);
+    }
+    if ($origProto !== null) {
+        $_SERVER['HTTP_X_FORWARDED_PROTO'] = $origProto;
+    } else {
+        unset($_SERVER['HTTP_X_FORWARDED_PROTO']);
+    }
+    assertTrue($httpsDetected && $proxyHttpsDetected, 'Phase 14: Session::isHttpsRequest detects direct HTTPS and reverse-proxy TLS headers');
+
+    $orphansCheck = [
+        (int) $mysqlPdo->query('SELECT COUNT(*) FROM `profiles` p LEFT JOIN `users` u ON p.`user_id` = u.`id` WHERE u.`id` IS NULL')->fetchColumn(),
+        (int) $mysqlPdo->query('SELECT COUNT(*) FROM `requirements` r LEFT JOIN `users` u ON r.`brand_id` = u.`id` WHERE u.`id` IS NULL')->fetchColumn(),
+        (int) $mysqlPdo->query('SELECT COUNT(*) FROM `quotations` q LEFT JOIN `requirements` r ON q.`requirement_id` = r.`id` WHERE r.`id` IS NULL')->fetchColumn(),
+        (int) $mysqlPdo->query('SELECT COUNT(*) FROM `creator_recommendations` cr LEFT JOIN `requirements` r ON cr.`requirement_id` = r.`id` WHERE r.`id` IS NULL')->fetchColumn(),
+        (int) $mysqlPdo->query("SELECT COUNT(*) FROM `locations` c LEFT JOIN `locations` s ON c.`parent_id` = s.`id` WHERE c.`type` = 'city' AND s.`id` IS NULL")->fetchColumn(),
+        (int) $mysqlPdo->query('SELECT COUNT(*) FROM (SELECT `email` FROM `users` GROUP BY `email` HAVING COUNT(*) > 1) t')->fetchColumn(),
+        (int) $mysqlPdo->query('SELECT COUNT(*) FROM (SELECT `username` FROM `profiles` GROUP BY `username` HAVING COUNT(*) > 1) t')->fetchColumn(),
+        (int) $mysqlPdo->query('SELECT COUNT(*) FROM (SELECT `slug` FROM `categories` GROUP BY `slug` HAVING COUNT(*) > 1) t')->fetchColumn(),
+    ];
+    $mig14Count = (int) $mysqlPdo->query("SELECT COUNT(*) FROM `schema_migrations`")->fetchColumn();
+    assertTrue(array_sum($orphansCheck) === 0 && $mig14Count >= 14, 'Phase 14: Zero orphan records, zero duplicate emails/usernames/slugs, and 14+ tracked migrations');
 
 echo "\nSummary: {$passed} passed, {$failed} failed.\n";
 exit($failed > 0 ? 1 : 0);

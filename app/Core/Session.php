@@ -21,7 +21,7 @@ final class Session
         $name = (string) ($config['name'] ?? 'COLLABZA_SESSID');
         $lifetime = (int) ($config['lifetime'] ?? 7200);
         $savePath = (string) ($config['save_path'] ?? '');
-        $secure = (bool) ($config['secure'] ?? false);
+        $secure = (bool) ($config['secure'] ?? false) || self::isHttpsRequest();
         $httponly = (bool) ($config['httponly'] ?? true);
         $samesite = (string) ($config['samesite'] ?? 'Lax');
 
@@ -129,5 +129,12 @@ final class Session
     public static function clearOldInput(): void
     {
         unset($_SESSION['_old_input']);
+    }
+
+    public static function isHttpsRequest(): bool
+    {
+        return (!empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off')
+            || (strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https')
+            || ((int) ($_SERVER['SERVER_PORT'] ?? 0) === 443);
     }
 }
