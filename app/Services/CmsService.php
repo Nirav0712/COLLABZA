@@ -257,7 +257,7 @@ final class CmsService
                         'tdc_prefix' => 'Developed by',
                         'tdc_label' => 'TDC',
                         'tdc_full_name' => 'The Digital Connect',
-                        'tdc_url' => '',
+                        'tdc_url' => 'https://www.thedigitalconnect.in/',
                     ],
                     'display_order' => 1,
                 ],
@@ -768,23 +768,24 @@ final class CmsService
             . '<h2>3. KYC and Identity Documents</h2><p>Front and back identification documents and masked ID references submitted by creators are stored outside public web directories in access-controlled private storage reviewed solely by authorized admins.</p>'
             . '<h2>4. Payment and Transaction Information</h2><p>Manual payment transaction references, uploaded receipts, package snapshots, and approval records used for membership activation and accounting.</p>'
             . '<h2>5. Location Information</h2><p>Normalized Country, State, City, Locality, postal code, and optional map coordinates used for hyperlocal creator discovery, ranking, and city-based support routing.</p>'
-            . '<h2>6. Cookies and Technical Data</h2><p>Essential HTTP-only session cookies, CSRF security tokens, theme preference browser storage, and standard server security logs (IP/User-Agent).</p>'
+            . '<h2>6. Cookies and Technical Data</h2><p>Essential HTTP-only session and security cookies, theme preference browser storage, and standard server security logs (IP/User-Agent).</p>'
             . '<h2>7. How We Use Information</h2><p>To authenticate accounts, moderate requirements, match creators via staged lead distribution, route city support tickets, enforce privacy rules, and prevent fraud.</p>'
             . '<h2>8. Data Sharing and Processing</h2><p>Public profile fields appear according to your privacy visibility settings (Public, Followers, or Private). Authorized franchise partner staff access only records within their assigned territory.</p>'
             . '<h2>9. Contact Information Privacy</h2><p>Direct mobile numbers and account emails are withheld from public profiles. WhatsApp links respect Contact Privacy settings, and collaboration numbers unlock only per active thread after creator message initiation.</p>'
-            . '<h2>10. Data Security</h2><p>COLLABZA uses PDO prepared statements, CSRF tokens, MIME-validated uploads, private file authorization controllers, HTML sanitization, and RBAC permission boundaries.</p>'
+            . '<h2>10. Data Security</h2><p>COLLABZA uses encrypted transport, strict access controls, document isolation, verified file handling, automated input filtering, and role-based permission boundaries.</p>'
             . '<h2>11. Data Retention</h2><p>Account, audit, payment, consent timestamp, and ticket escalation records are retained as needed for operational integrity, security auditing, and compliance. [OWNER LEGAL REVIEW REQUIRED: Confirm statutory retention windows.]</p>'
             . '<h2>12. User Rights and Requests</h2><p>Registered members may update profile/privacy settings from their dashboard or submit data access, correction, or deletion inquiries via the <a href="/contact">Contact Inquiry</a> page or <a href="/support">Support Desk</a>.</p>'
             . '<h2>13. Third-Party Services</h2><p>When configured, optional Google Maps/Places APIs assist location lookup. External social links open outside COLLABZA under those platforms&rsquo; respective privacy policies.</p>'
-            . '<h2>14. Policy Updates</h2><p>Material changes are published with updated version labels and effective dates through Superadmin CMS.</p>';
+            . '<h2>14. Policy Updates</h2><p>Material changes are published with updated version labels and effective dates through platform administration.</p>';
     }
 
     private static function defaultCookieHtml(): string
     {
-        return '<h2>1. What Cookies &amp; Storage COLLABZA Uses</h2><p>COLLABZA uses strictly necessary session cookies and lightweight browser preferences to keep your account secure and responsive.</p>'
-            . '<h2>2. Essential Security Cookies</h2><ul><li><strong>Session Cookie (`COLLABZA_SESSID`):</strong> HTTP-only cookie maintaining signed-in session authentication and CSRF token verification.</li></ul>'
-            . '<h2>3. Functional Preferences</h2><ul><li><strong>Theme Preference (`localStorage`):</strong> Stores your Light or Dark mode selection on your device.</li></ul>'
-            . '<h2>4. Third-Party Location &amp; Map Integrations</h2><p>When Google Maps address lookup is enabled in Platform Settings, Google Maps scripts may set functional cookies strictly during address selection.</p>'
+        return '<div class="alert alert-info"><strong>Legal Review Notice:</strong> This Cookie Policy explains essential session cookies and browser preferences used by COLLABZA. [OWNER LEGAL REVIEW REQUIRED: Confirm entity details and contact details prior to public launch.]</div>'
+            . '<h2>1. What Cookies &amp; Storage COLLABZA Uses</h2><p>COLLABZA uses strictly necessary session cookies and lightweight browser preferences to keep your account secure and responsive.</p>'
+            . '<h2>2. Essential Security Cookies</h2><ul><li><strong>Session Cookie (COLLABZA_SESSID):</strong> HTTP-only security cookie maintaining signed-in authentication and form protection across pages.</li></ul>'
+            . '<h2>3. Functional Preferences</h2><ul><li><strong>Theme Preference (Browser Local Storage):</strong> Stores your Light or Dark mode appearance selection on your device.</li></ul>'
+            . '<h2>4. Third-Party Location &amp; Map Integrations</h2><p>When interactive map lookup is enabled in platform settings, map services may set functional cookies strictly during address selection.</p>'
             . '<h2>5. Managing Cookies</h2><p>You can clear or block cookies in your browser settings; note that disabling essential session cookies prevents signing in to authenticated dashboards.</p>';
     }
 }

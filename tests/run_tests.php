@@ -2991,5 +2991,21 @@ if (in_array('--mysql', $argv ?? [], true)) {
     $mig14Count = (int) $mysqlPdo->query("SELECT COUNT(*) FROM `schema_migrations`")->fetchColumn();
     assertTrue(array_sum($orphansCheck) === 0 && $mig14Count >= 14, 'Phase 14: Zero orphan records, zero duplicate emails/usernames/slugs, and 14+ tracked migrations');
 
+    // Phase 15: TDC footer URL & Legal Copy Check
+    $foot15 = View::render('partials/footer', [], null);
+    $cat15 = CmsService::defaultCatalog();
+    $privBody15 = (string) ($cat15['legal_privacy']['document']['body_html'] ?? '');
+    $cookieBody15 = (string) ($cat15['legal_cookies']['document']['body_html'] ?? '');
+    $termsBody15 = (string) ($cat15['legal_terms']['document']['body_html'] ?? '');
+    assertTrue(
+        str_contains($foot15, 'https://www.thedigitalconnect.in/') &&
+        str_contains($foot15, 'rel="noopener noreferrer"') &&
+        !str_contains($privBody15, 'PDO') &&
+        !str_contains($privBody15, 'RBAC') &&
+        !str_contains($cookieBody15, '`COLLABZA_SESSID`') &&
+        str_contains($termsBody15, 'OWNER LEGAL REVIEW REQUIRED'),
+        'Phase 15: Official TDC URL linked safely in footer, technical dev terms removed from legal policies, and owner review placeholders preserved'
+    );
+
 echo "\nSummary: {$passed} passed, {$failed} failed.\n";
 exit($failed > 0 ? 1 : 0);
