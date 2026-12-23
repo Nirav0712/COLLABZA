@@ -41,6 +41,7 @@ final class SocialLinkController
             'profile' => $profile,
             'links' => $links,
             'platforms' => LinkValidatorService::PLATFORMS,
+            'customIcons' => LinkValidatorService::CUSTOM_ICONS,
             'errors' => is_array($errors) ? $errors : [],
         ], 'layouts/dashboard');
 
@@ -57,12 +58,16 @@ final class SocialLinkController
         $input = $request->all();
         Session::flashInput($input);
 
-        $platform = (string) ($input['platform'] ?? '');
+        $platform = LinkValidatorService::normalizePlatformKey((string) ($input['platform'] ?? ''), true) ?? '';
         $title = trim((string) ($input['title'] ?? ''));
         $rawUrl = trim((string) ($input['url'] ?? ''));
+        $sortRaw = $input['sort_order'] ?? null;
+        $sortOrder = ($sortRaw !== null && $sortRaw !== '') ? max(0, (int) $sortRaw) : null;
+        $isActive = ($input['is_active'] ?? '1') === '1';
+        $customIcon = LinkValidatorService::normalizeCustomIcon(isset($input['custom_icon']) ? (string) $input['custom_icon'] : null);
 
         $validator = new Validator();
-        $validator->validate($input, [
+        $validator->validate(array_merge($input, ['platform' => $platform]), [
             'platform' => 'required|in:' . implode(',', array_keys(LinkValidatorService::PLATFORMS)),
             'title' => 'max:120',
             'url' => 'required|max:500',
@@ -79,7 +84,15 @@ final class SocialLinkController
             Response::redirect($baseRoute);
         }
 
-        (new SocialLinkModel($pdo))->create($userId, $platform, $title !== '' ? $title : null, (string) $urlCheck['url']);
+        (new SocialLinkModel($pdo))->create(
+            $userId,
+            (string) ($urlCheck['platform'] ?? $platform),
+            $title !== '' ? $title : null,
+            (string) $urlCheck['url'],
+            $sortOrder,
+            $isActive,
+            $customIcon
+        );
         Session::clearOldInput();
         Logger::info('Social link added', ['user_id' => $userId, 'platform' => $platform], 'profile');
         Session::flash('success', 'External link added successfully.');
@@ -104,9 +117,12 @@ final class SocialLinkController
         }
 
         $input = $request->all();
-        $platform = (string) ($input['platform'] ?? '');
+        $platform = LinkValidatorService::normalizePlatformKey((string) ($input['platform'] ?? ''), true) ?? '';
         $title = trim((string) ($input['title'] ?? ''));
         $rawUrl = trim((string) ($input['url'] ?? ''));
+        $sortRaw = $input['sort_order'] ?? null;
+        $sortOrder = ($sortRaw !== null && $sortRaw !== '') ? max(0, (int) $sortRaw) : null;
+        $customIcon = LinkValidatorService::normalizeCustomIcon(isset($input['custom_icon']) ? (string) $input['custom_icon'] : null);
 
         $urlCheck = LinkValidatorService::validateSocialUrl($platform, $rawUrl);
         if (!$urlCheck['ok']) {
@@ -117,10 +133,12 @@ final class SocialLinkController
         $model->updateOwned(
             $linkId,
             $userId,
-            $platform,
+            (string) ($urlCheck['platform'] ?? $platform),
             $title !== '' ? $title : null,
             (string) $urlCheck['url'],
-            ($input['is_active'] ?? '1') === '1'
+            ($input['is_active'] ?? '1') === '1',
+            $sortOrder,
+            $customIcon
         );
 
         Logger::info('Social link updated', ['user_id' => $userId, 'link_id' => $linkId], 'profile');

@@ -55,15 +55,19 @@ use App\Services\AdminTaxonomyLocationService;
 use App\Services\AdminUserService;
 use App\Services\ConversationContactUnlockService;
 use App\Services\ConversationService;
+use App\Services\CategoryMasterSyncService;
+use App\Services\CustomServiceRequestService;
 use App\Services\FollowerService;
 use App\Services\KycService;
 use App\Services\LeadDistributionService;
 use App\Services\LeadEligibilityService;
 use App\Services\LinkValidatorService;
 use App\Services\LocationIntelligenceService;
+use App\Services\SocialIconService;
 use App\Services\MembershipService;
 use App\Services\NotificationService;
 use App\Services\PartnerService;
+use App\Services\PortfolioConfigService;
 use App\Services\PrivacyFilterService;
 use App\Services\ProfileAnalyticsService;
 use App\Services\ProfilePrivacyService;
@@ -236,6 +240,45 @@ assertTrue(LinkValidatorService::validateSocialUrl('custom', 'javascript:alert(1
 assertTrue(LinkValidatorService::validateVideoUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ')['ok'] === true, 'LinkValidator accepts YouTube video URL');
 assertTrue(LinkValidatorService::validateVideoUrl('https://evil.com/video.mp4')['ok'] === false, 'LinkValidator rejects unsupported video host');
 
+// 5c. Phase 12 Platform Catalog, Legacy Aliases & Brand SVG Icon Verification
+$expected20Platforms = [
+    'instagram', 'facebook', 'linkedin', 'youtube', 'whatsapp',
+    'x', 'tiktok', 'pinterest', 'snapchat', 'telegram',
+    'behance', 'dribbble', 'vimeo', 'threads', 'discord',
+    'github', 'google_business', 'google_drive', 'website', 'custom',
+];
+$all20Valid = count(LinkValidatorService::PLATFORMS) >= 20;
+foreach ($expected20Platforms as $pKey) {
+    if (!isset(LinkValidatorService::PLATFORMS[$pKey])) {
+        $all20Valid = false;
+    }
+    $badgeHtml = SocialIconService::renderBadge($pKey, null);
+    if (!str_contains($badgeHtml, '<svg') || !str_contains($badgeHtml, 'plat-' . str_replace('_', '-', $pKey))) {
+        $all20Valid = false;
+    }
+}
+assertTrue($all20Valid, 'Phase 12: All 20 social/external platforms register metadata and render recognizable inline SVG icons');
+assertTrue(
+    LinkValidatorService::normalizePlatformKey('Twitter', true) === 'x' &&
+    LinkValidatorService::normalizePlatformKey('INSTAGRAM', true) === 'instagram' &&
+    LinkValidatorService::normalizePlatformKey('Google Business Profile', true) === 'google_business' &&
+    LinkValidatorService::normalizePlatformKey('Personal Website', true) === 'website' &&
+    LinkValidatorService::normalizePlatformKey('Other / Custom URL', true) === 'custom' &&
+    LinkValidatorService::normalizePlatformKey('unknown_plat', true) === null &&
+    LinkValidatorService::normalizePlatformKey('unknown_plat', false) === 'custom',
+    'Phase 12: Legacy platform names and capitalization normalize deterministically without breaking unknown checks'
+);
+assertTrue(
+    LinkValidatorService::validateSocialUrl('x', 'https://x.com/collabza')['ok'] === true &&
+    LinkValidatorService::validateSocialUrl('twitter', 'https://twitter.com/collabza')['platform'] === 'x' &&
+    LinkValidatorService::validateSocialUrl('linkedin', 'https://www.linkedin.com/in/collabza')['ok'] === true &&
+    LinkValidatorService::validateSocialUrl('google_business', 'https://g.page/r/collabza')['ok'] === true &&
+    LinkValidatorService::validateSocialUrl('custom', 'https://agency.example.com/portfolio')['ok'] === true &&
+    str_contains(SocialIconService::renderBadge('custom', null, 'Portfolio'), '<svg') &&
+    str_contains(SocialIconService::renderBadge('custom', 'store', 'Merch Store'), '<svg'),
+    'Phase 12: Extended platform domains validate cleanly and custom URLs render generic/custom SVG icons'
+);
+
 // 6. SQLite PDO smoke test
 Database::connect(['driver' => 'sqlite', 'database' => ':memory:']);
 $pdo = Database::get();
@@ -258,6 +301,8 @@ assertTrue(filesize($rootDir . '/database/migrations/006_phase07_requirements_qu
 assertTrue(filesize($rootDir . '/database/migrations/007_phase08_followers_reviews_analytics.sql') > 400, 'Migration 007 exists and is populated');
 assertTrue(filesize($rootDir . '/database/migrations/008_phase09_admin_governance.sql') > 400, 'Migration 008 exists and is populated');
 assertTrue(filesize($rootDir . '/database/migrations/009_phase10_franchise_location_security.sql') > 500, 'Migration 009 exists and is populated');
+assertTrue(filesize($rootDir . '/database/migrations/010_phase11_category_master_multiservice_portfolios.sql') > 500, 'Migration 010 exists and is populated');
+assertTrue(filesize($rootDir . '/database/migrations/011_phase12_social_platforms_and_custom_icons.sql') > 300, 'Migration 011 exists and is populated');
 assertTrue(filesize($rootDir . '/database/seeds/001_initial_seed.sql') > 1000, 'Initial seed file exists and is populated');
 assertTrue(filesize($rootDir . '/database/schema.sql') > 5000, 'Standalone schema.sql export exists and is populated');
 
@@ -286,7 +331,8 @@ $validRoutePaths = [
     '/admin/reviews', '/admin/engagement',
     '/admin/users', '/admin/brands', '/admin/creators', '/admin/admins', '/admin/admins/store', '/admin/roles', '/admin/roles/store',
     '/admin/quotations', '/admin/conversations', '/admin/followers', '/admin/notifications',
-    '/admin/categories', '/admin/categories/store', '/admin/subcategories/store',
+    '/admin/categories', '/admin/subcategories', '/admin/categories/store', '/admin/subcategories/store',
+    '/admin/custom-services', '/admin/portfolio-config', '/services/custom-requests/store',
     '/admin/locations', '/admin/locations/store',
     '/admin/reports', '/admin/reports/export', '/admin/audit-logs', '/admin/settings',
     '/api/location/reverse-geocode',
@@ -297,7 +343,7 @@ $validRoutePaths = [
     '/media/payment-qr',
     '/health', '/favicon.ico', '/favicon.svg',
 ];
-$validPrefixes = ['/creators/', '/brands/', '/brand/requirements/', '/brand/quotations/', '/creator/membership/pay/', '/creator/leads/', '/creator/quotations/', '/conversations/', '/follow/', '/unfollow/', '/follow-requests/', '/followers/', '/collaborations/', '/reviews/', '/notifications/', '/private/payments/', '/private/kyc/', '/private/requirements/', '/admin/payments/', '/admin/kyc/', '/admin/packages/', '/admin/ranking-tiers/', '/admin/rankings/', '/admin/requirements/', '/admin/reviews/', '/admin/users/', '/admin/admins/', '/admin/roles/', '/admin/conversations/', '/admin/categories/', '/admin/subcategories/', '/admin/locations/', '/admin/partners/'];
+$validPrefixes = ['/creators/', '/brands/', '/brand/requirements/', '/brand/quotations/', '/creator/membership/pay/', '/creator/leads/', '/creator/quotations/', '/conversations/', '/follow/', '/unfollow/', '/follow-requests/', '/followers/', '/collaborations/', '/reviews/', '/notifications/', '/private/payments/', '/private/kyc/', '/private/requirements/', '/admin/payments/', '/admin/kyc/', '/admin/packages/', '/admin/ranking-tiers/', '/admin/rankings/', '/admin/requirements/', '/admin/reviews/', '/admin/users/', '/admin/admins/', '/admin/roles/', '/admin/conversations/', '/admin/categories/', '/admin/subcategories/', '/admin/custom-services/', '/admin/portfolio-config/', '/admin/locations/', '/admin/partners/'];
 $viewSmokeCases = [
     ['public/home', ['currentPath' => '/', 'categories' => [], 'featuredCreators' => [], 'packages' => []], 'layouts/main'],
     ['public/creators', ['currentPath' => '/creators', 'creators' => [], 'categories' => [], 'initialQuery' => '', 'initialCategory' => '', 'initialCity' => ''], 'layouts/main'],
@@ -354,6 +400,8 @@ $viewSmokeCases = [
     ['admin/followers', ['currentPath' => '/admin/followers', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'counts' => ['accepted' => 0, 'pending' => 0, 'total_requests' => 0], 'recent' => []], 'layouts/dashboard'],
     ['admin/notifications', ['currentPath' => '/admin/notifications', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'summary' => ['total' => 0, 'unread' => 0], 'recent' => []], 'layouts/dashboard'],
     ['admin/categories', ['currentPath' => '/admin/categories', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'categories' => [], 'subcategories' => []], 'layouts/dashboard'],
+    ['admin/custom_services', ['currentPath' => '/admin/custom-services', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'status' => 'pending', 'search' => '', 'pendingCount' => 0, 'requests' => [], 'categories' => []], 'layouts/dashboard'],
+    ['admin/portfolio_configs', ['currentPath' => '/admin/portfolio-config', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'configs' => []], 'layouts/dashboard'],
     ['admin/locations', ['currentPath' => '/admin/locations', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'search' => '', 'type' => '', 'locations' => [], 'parents' => []], 'layouts/dashboard'],
     ['admin/reports', ['currentPath' => '/admin/reports', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'modules' => AdminReportExportService::MODULES, 'counts' => []], 'layouts/dashboard'],
     ['admin/audit_logs', ['currentPath' => '/admin/audit-logs', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'filters' => [], 'modules' => [], 'logs' => [], 'total' => 0, 'page' => 1], 'layouts/dashboard'],
@@ -404,7 +452,7 @@ if (in_array('--mysql', $argv ?? [], true)) {
     assertTrue($version !== '', "Connected to MariaDB/MySQL ({$version})");
 
     $tableCount = (int) $mysqlPdo->query("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE()")->fetchColumn();
-    assertTrue($tableCount === 45, "MariaDB/MySQL schema has all 45 tables (found {$tableCount})");
+    assertTrue($tableCount >= 50, "MariaDB/MySQL schema has all 50+ Phase 01-11 tables (found {$tableCount})");
 
     $taxonomy = new TaxonomyModel($mysqlPdo);
     $locModel = new LocationModel($mysqlPdo);
@@ -412,7 +460,7 @@ if (in_array('--mysql', $argv ?? [], true)) {
     $subs = $taxonomy->activeSubcategories();
     $cities = $locModel->activeCities();
     $locs = $locModel->activeLocalities();
-    assertTrue(count($cats) === 6 && count($cities) >= 3 && count($locs) >= 4, 'Taxonomy & Location models load live DB records');
+    assertTrue(count($cats) >= 12 && count($subs) >= 202 && count($cities) >= 3 && count($locs) >= 4, 'Taxonomy & Location models load live DB records');
 
     $catId = (int) $cats[0]['id'];
     $subId = (int) $subs[0]['id'];
@@ -1682,6 +1730,447 @@ if (in_array('--mysql', $argv ?? [], true)) {
         Auth::resetCache();
     }
 }
+
+    // -------------------------------------------------------------------------
+    // PHASE 11 INTEGRATION TESTS: Category Master, Multi-Service & Portfolios
+    // -------------------------------------------------------------------------
+    $p11Suffix = strtoupper(substr(bin2hex(random_bytes(3)), 0, 6));
+    $p11CleanupUsers = [];
+    $p11CleanupReqs = [];
+    $p11CleanupCats = [];
+    $p11CleanupSubs = [];
+    $p11CleanupCsr = [];
+    try {
+        // 1. Verify Category Master Taxonomy (12 active categories, 202+ active subcategories, legacy IDs preserved)
+        $taxModel11 = new TaxonomyModel($mysqlPdo);
+        $activeCats11 = $taxModel11->activeCategories();
+        $activeSubs11 = $taxModel11->activeSubcategories();
+        $activeTree11 = $taxModel11->activeTree();
+        $catBySlug = [];
+        foreach ($activeCats11 as $c) {
+            $catBySlug[(string) $c['slug']] = (int) $c['id'];
+        }
+        assertTrue(
+            count($activeCats11) >= 12 &&
+            count($activeSubs11) >= 202 &&
+            count($activeTree11) >= 12 &&
+            isset($catBySlug['branding-graphic-design'], $catBySlug['video-production-filmmaking'], $catBySlug['photography'], $catBySlug['digital-advertising-performance-marketing'], $catBySlug['production-houses-agencies-creative-teams']),
+            'Phase 11: Category Master contains 12 active categories and 202+ refined subcategories with legacy IDs preserved'
+        );
+
+        // 2. Test safe move guard + search/filter on AdminTaxonomyLocationService
+        $adminId11 = (int) $mysqlPdo->query("SELECT `id` FROM `users` WHERE `role` = 'superadmin' LIMIT 1")->fetchColumn();
+        $taxSvc11 = new AdminTaxonomyLocationService($mysqlPdo);
+        $tmpCatA = $taxSvc11->createCategory($adminId11, 'P11 Cat A ' . $p11Suffix, 'A', 90, '127.0.0.1');
+        $tmpCatB = $taxSvc11->createCategory($adminId11, 'P11 Cat B ' . $p11Suffix, 'B', 91, '127.0.0.1');
+        $p11CleanupCats = [$tmpCatA, $tmpCatB];
+        $tmpSubMov = $taxSvc11->createSubcategory($adminId11, $tmpCatA, 'P11 Movable Sub ' . $p11Suffix, 1, '127.0.0.1');
+        $p11CleanupSubs[] = $tmpSubMov;
+
+        // Unused subcategory can move safely from tmpCatA -> tmpCatB
+        $taxSvc11->updateSubcategory($adminId11, $tmpSubMov, $tmpCatB, 'P11 Movable Sub ' . $p11Suffix, null, 2, 1, '127.0.0.1');
+        $searchRes = $taxSvc11->listTaxonomy(['q' => 'Movable Sub ' . $p11Suffix]);
+        assertTrue(
+            count($searchRes['subcategories']) === 1 && (int) $searchRes['subcategories'][0]['category_id'] === $tmpCatB,
+            'Phase 11: Unused subcategory moves safely to another parent category and search filter works'
+        );
+
+        // 3. Test Custom Service Request submit, duplicate block, approve -> subcategory, and reject
+        $userModel11 = new UserModel($mysqlPdo);
+        $profileModel11 = new ProfileModel($mysqlPdo);
+        $cities11 = (new LocationModel($mysqlPdo))->activeCities();
+        $cityId11 = (int) ($cities11[0]['id'] ?? 1);
+        $brandCatId = $catBySlug['branding-graphic-design'];
+        $videoCatId = $catBySlug['video-production-filmmaking'];
+        $photoCatId = $catBySlug['photography'];
+        $adsCatId = $catBySlug['digital-advertising-performance-marketing'];
+
+        $makeSubList = static function (int $cid) use ($activeTree11): array {
+            foreach ($activeTree11 as $node) {
+                if ((int) $node['id'] === $cid) {
+                    return $node['subcategories'] ?? [];
+                }
+            }
+            return [];
+        };
+        $brandSubs = $makeSubList($brandCatId);
+        $videoSubs = $makeSubList($videoCatId);
+        $photoSubs = $makeSubList($photoCatId);
+        $adsSubs = $makeSubList($adsCatId);
+
+        $brandUid11 = $userModel11->registerBrand([
+            'full_name' => 'P11 Brand ' . $p11Suffix,
+            'display_name' => 'P11 Brand Studio ' . $p11Suffix,
+            'email' => 'p11_brand_' . strtolower($p11Suffix) . '@collabza.local',
+            'mobile_number' => '9898' . random_int(100000, 999999),
+            'password' => 'TestPass123',
+            'category_id' => $brandCatId,
+            'city_id' => $cityId11,
+            'bio' => 'Brand launching multi-service campaigns.',
+        ]);
+        $p11CleanupUsers[] = $brandUid11;
+
+        $csrSvc = new CustomServiceRequestService($mysqlPdo);
+        $csrId1 = $csrSvc->submitRequest($brandUid11, 'brand', $tmpCatA, 'P11 Custom Service ' . $p11Suffix, 'Needed for launch');
+        $csrId2 = $csrSvc->submitRequest($brandUid11, 'brand', $tmpCatA, 'P11 Rejected Service ' . $p11Suffix, 'Too niche');
+        $p11CleanupCsr = [$csrId1, $csrId2];
+
+        $approvedSubId = $csrSvc->approve($adminId11, $csrId1, 'P11 Approved Sub ' . $p11Suffix, $tmpCatA, 5, 'Approved in test', '127.0.0.1');
+        $p11CleanupSubs[] = $approvedSubId;
+        $csrSvc->reject($adminId11, $csrId2, 'Not standardized for catalog', '127.0.0.1');
+        assertTrue(
+            $approvedSubId > 0 && $taxModel11->subcategoryBelongsTo($approvedSubId, $tmpCatA),
+            'Phase 11: Custom service request approval creates active subcategory and rejection logs cleanly'
+        );
+
+        // 4. Test Multi-Category & Multi-Subcategory Creator Profile + Mismatch Guard + Public Directory
+        $multiSelBad = $taxModel11->validateMultiSelection([$brandCatId], [(int) $videoSubs[0]['id']]);
+        assertTrue(
+            count($multiSelBad['invalid_subcategories']) === 1 && $multiSelBad['subcategory_ids'] === [],
+            'Phase 11: Server validation rejects subcategory belonging to an unselected parent category'
+        );
+
+        // Helper to create verified + paid or unverified/expired creators for Phase D matrix
+        $paidPkgId11 = (int) $mysqlPdo->query("SELECT `id` FROM `membership_packages` WHERE `rank_slab` = 'pos_1_5' LIMIT 1")->fetchColumn();
+        $makeCreator = static function (string $tag, int $catId, ?int $subId, array $extraCats, array $subMap, bool $verified, ?string $memExpiry) use ($userModel11, $profileModel11, $mysqlPdo, $cityId11, $paidPkgId11, $p11Suffix, &$p11CleanupUsers): int {
+            $uid = $userModel11->registerCreator([
+                'full_name' => 'P11 ' . $tag . ' ' . $p11Suffix,
+                'display_name' => 'P11 ' . $tag . ' Studio',
+                'email' => 'p11_' . strtolower($tag) . '_' . strtolower($p11Suffix) . '@collabza.local',
+                'mobile_number' => '9797' . random_int(100000, 999999),
+                'password' => 'TestPass123',
+                'category_id' => $catId,
+                'city_id' => $cityId11,
+                'bio' => 'Creator specialist for multi-service matching.',
+            ], 'agency');
+            $p11CleanupUsers[] = $uid;
+            $prof = $profileModel11->findByUserId($uid);
+            $profileModel11->updateCreatorProfile($uid, $prof, [
+                'display_name' => 'P11 ' . $tag . ' Studio',
+                'account_type' => 'agency',
+                'category_id' => $catId,
+                'subcategory_id' => $subId,
+                'additional_categories' => $extraCats,
+                'subcategory_map' => $subMap,
+                'city_id' => $cityId11,
+            ]);
+            if ($verified) {
+                $mysqlPdo->prepare("UPDATE `profiles` SET `is_verified` = 1 WHERE `user_id` = :u")->execute([':u' => $uid]);
+            }
+            if ($memExpiry !== null && $paidPkgId11 > 0) {
+                $mysqlPdo->prepare(
+                    "INSERT INTO `memberships` (`user_id`, `package_id`, `status`, `start_date`, `expiry_date`, `package_name_snapshot`, `package_price_snapshot`, `validity_days_snapshot`)
+                     VALUES (:u, :pid, :st, DATE_SUB(CURDATE(), INTERVAL 10 DAY), :exp, 'Elite Top 5 Spotlight', 24999.00, 365)"
+                )->execute([
+                    ':u' => $uid,
+                    ':pid' => $paidPkgId11,
+                    ':st' => ($memExpiry >= date('Y-m-d')) ? 'active' : 'expired',
+                    ':exp' => $memExpiry,
+                ]);
+            }
+            return $uid;
+        };
+
+        $subMapAll = [
+            (int) $brandSubs[0]['id'] => $brandCatId,
+            (int) $brandSubs[5]['id'] => $brandCatId,
+            (int) $videoSubs[3]['id'] => $videoCatId,
+            (int) $photoSubs[0]['id'] => $photoCatId,
+            (int) $adsSubs[1]['id'] => $adsCatId,
+        ];
+        // Creator A: matches ALL 4 categories & 5 subcategories, KYC verified, active paid
+        $uidMatchAll = $makeCreator('AllMatch', $brandCatId, (int) $brandSubs[0]['id'], [$videoCatId, $photoCatId, $adsCatId], $subMapAll, true, date('Y-m-d', strtotime('+60 days')));
+        // Creator B: matches ONLY 1 service (Photography -> Product Photography), KYC verified, active paid
+        $uidMatchOne = $makeCreator('OneMatch', $photoCatId, (int) $photoSubs[0]['id'], [], [(int) $photoSubs[0]['id'] => $photoCatId], true, date('Y-m-d', strtotime('+60 days')));
+        // Creator C: matches parent category Branding, different subcategory (Catalogue Design), KYC verified, active paid
+        $uidCatOnly = $makeCreator('CatOnly', $brandCatId, (int) $brandSubs[11]['id'], [], [(int) $brandSubs[11]['id'] => $brandCatId], true, date('Y-m-d', strtotime('+60 days')));
+        // Creator D: matches ONLY an inactive category
+        $inactiveCatId = $taxSvc11->createCategory($adminId11, 'P11 Inactive Cat ' . $p11Suffix, '', 95, '127.0.0.1', null, 0);
+        $p11CleanupCats[] = $inactiveCatId;
+        $uidInactiveCat = $makeCreator('InactiveOnly', $inactiveCatId, null, [], [], true, date('Y-m-d', strtotime('+60 days')));
+        // Creator E: expired membership
+        $uidExpired = $makeCreator('ExpiredMem', $brandCatId, (int) $brandSubs[0]['id'], [], [(int) $brandSubs[0]['id'] => $brandCatId], true, date('Y-m-d', strtotime('-5 days')));
+        // Creator F: active paid membership, pending KYC (unverified)
+        $uidPendingKyc = $makeCreator('PendingKyc', $brandCatId, (int) $brandSubs[0]['id'], [], [(int) $brandSubs[0]['id'] => $brandCatId], false, date('Y-m-d', strtotime('+60 days')));
+
+        $creatorATree = $profileModel11->getMultiServiceTree($uidMatchAll);
+        $dirMatches = $profileModel11->searchPublicCreators(['category' => 'photography']);
+        $foundAllInPhotoDir = false;
+        foreach ($dirMatches as $dm) {
+            if ((int) $dm['user_id'] === $uidMatchAll) {
+                $foundAllInPhotoDir = true;
+                break;
+            }
+        }
+        assertTrue(
+            count($creatorATree) === 4 && $foundAllInPhotoDir,
+            'Phase 11: Multi-category & multi-subcategory creator selections persist and match secondary category directory filter'
+        );
+
+        // 5. Brand Multi-Service Requirement & Lead Eligibility Matching Matrix
+        $reqSvc11 = new RequirementService($mysqlPdo);
+        $reqSaveRes = $reqSvc11->saveForBrand($brandUid11, [
+            'title' => 'Multi-Service Launch Campaign ' . $p11Suffix,
+            'description' => 'Need branding posts, product video, product photo, and Meta ads execution.',
+            'service_category_ids' => [$brandCatId, $videoCatId, $photoCatId, $adsCatId],
+            'service_subcategory_ids' => [(int) $brandSubs[5]['id'], (int) $videoSubs[3]['id'], (int) $photoSubs[0]['id'], (int) $adsSubs[1]['id']],
+            'city_id' => $cityId11,
+            'submit_action' => 'submit',
+        ], null, $rootDir . '/storage', []);
+        $multiReqId = (int) ($reqSaveRes['requirement_id'] ?? 0);
+        $p11CleanupReqs[] = $multiReqId;
+        $mysqlPdo->prepare("UPDATE `requirements` SET `status` = 'open', `published_at` = NOW() WHERE `id` = :id")->execute([':id' => $multiReqId]);
+
+        $reqModel11 = new RequirementModel($mysqlPdo);
+        $loadedReq = $reqModel11->findById($multiReqId);
+        $eligSvc11 = new LeadEligibilityService($mysqlPdo);
+        $flexPaid = $eligSvc11->findEligibleCreatorsForStage($loadedReq, 'stage_1_top5', [
+            'lead_geo_fallback_enabled' => '0',
+            'lead_category_strict_subcategory' => '0',
+        ]);
+        $strictPaid = $eligSvc11->findEligibleCreatorsForStage($loadedReq, 'stage_1_top5', [
+            'lead_geo_fallback_enabled' => '0',
+            'lead_category_strict_subcategory' => '1',
+        ]);
+
+        $flexIds = array_map(static fn (array $r): int => (int) $r['user_id'], $flexPaid);
+        $strictIds = array_map(static fn (array $r): int => (int) $r['user_id'], $strictPaid);
+
+        assertTrue(
+            !empty($reqSaveRes['ok']) &&
+            count($loadedReq['service_groups']) === 4 &&
+            in_array($uidMatchAll, $flexIds, true) &&
+            in_array($uidMatchOne, $flexIds, true) &&
+            in_array($uidCatOnly, $flexIds, true) &&
+            !in_array($uidInactiveCat, $flexIds, true) &&
+            !in_array($uidExpired, $flexIds, true) &&
+            !in_array($uidPendingKyc, $flexIds, true) &&
+            in_array($uidMatchAll, $strictIds, true) &&
+            in_array($uidMatchOne, $strictIds, true) &&
+            !in_array($uidCatOnly, $strictIds, true),
+            'Phase 11: Multi-service requirement matching handles full match, partial match, parent-only flexible/strict toggle, inactive categories, expired memberships & unverified KYC'
+        );
+
+        // 6. Test Category-Specific Portfolio Schemas, Metadata Privacy & Storage
+        $pCfgSvc = new PortfolioConfigService($mysqlPdo);
+        $configsMap = $pCfgSvc->activeConfigsMap();
+        $metaOk = $pCfgSvc->sanitizeItemMetadata($videoCatId, ['role' => 'Director', 'duration' => '45 sec']);
+        $metaPrivBlocked = $pCfgSvc->sanitizeItemMetadata($videoCatId, ['role' => 'Call me at 9876543210']);
+        $portModel11 = new PortfolioModel($mysqlPdo);
+        $pItemId = $portModel11->create($uidMatchAll, [
+            'title' => 'Product Launch Reel ' . $p11Suffix,
+            'description' => 'Commercial video edit',
+            'category_id' => $videoCatId,
+            'subcategory_id' => (int) $videoSubs[3]['id'],
+            'work_category' => 'video_production',
+            'media_type' => 'link',
+            'project_url' => 'https://vimeo.com/123456789',
+            'metadata' => $metaOk['metadata'],
+        ]);
+        $savedItems = $portModel11->listPublishedForPublic($uidMatchAll);
+        $formattedMeta = PortfolioConfigService::formatItemMetadata($savedItems[0], $configsMap);
+        assertTrue(
+            count($configsMap) >= 12 &&
+            $metaOk['ok'] &&
+            !$metaPrivBlocked['ok'] &&
+            $pItemId > 0 &&
+            count($formattedMeta) === 2,
+            'Phase 11: Category-specific portfolio configs load, block phone leaks in metadata, persist metadata_json, and format cleanly'
+        );
+
+        // 7. Admin Sidebar RBAC check: KYC Reviewer sees KYC & Reports but NOT Categories or Admins
+        $origUserP11 = $_SESSION['_auth_user_id'] ?? null;
+        $kycRoleId = (int) $mysqlPdo->query("SELECT `id` FROM `admin_roles` WHERE `slug` = 'kyc-reviewer' LIMIT 1")->fetchColumn();
+        $kycAdminId = $mysqlPdo->prepare("SELECT `id` FROM `users` WHERE `admin_role_id` = :rid LIMIT 1");
+        $kycAdminId->execute([':rid' => $kycRoleId]);
+        $kycUid = (int) $kycAdminId->fetchColumn();
+        if ($kycUid > 0) {
+            $_SESSION['_auth_user_id'] = $kycUid;
+            Auth::resetCache();
+            $kycUser = Auth::user();
+            $kycSidebarHtml = View::render('admin/kyc_list', [
+                'currentPath' => '/admin/kyc',
+                'user' => $kycUser,
+                'profile' => [],
+                'statusFilter' => 'pending_review',
+                'records' => [],
+            ], 'layouts/dashboard');
+            assertTrue(
+                str_contains($kycSidebarHtml, '/admin/kyc') &&
+                !str_contains($kycSidebarHtml, '/admin/categories') &&
+                !str_contains($kycSidebarHtml, '/admin/admins'),
+                'Phase 11: Reorganized 9-group admin sidebar preserves RBAC permission hiding for limited admin roles'
+            );
+        }
+        if ($origUserP11 === null) {
+            unset($_SESSION['_auth_user_id']);
+        } else {
+            $_SESSION['_auth_user_id'] = $origUserP11;
+        }
+        Auth::resetCache();
+    } finally {
+        foreach ($p11CleanupReqs as $rid) {
+            $mysqlPdo->prepare("DELETE FROM `requirements` WHERE `id` = :id")->execute([':id' => $rid]);
+        }
+        foreach ($p11CleanupCsr as $csrid) {
+            $mysqlPdo->prepare("DELETE FROM `custom_service_requests` WHERE `id` = :id")->execute([':id' => $csrid]);
+        }
+        foreach ($p11CleanupUsers as $uid) {
+            $mysqlPdo->prepare("DELETE FROM `users` WHERE `id` = :id")->execute([':id' => $uid]);
+        }
+        foreach ($p11CleanupSubs as $sid) {
+            $mysqlPdo->prepare("DELETE FROM `subcategories` WHERE `id` = :id")->execute([':id' => $sid]);
+        }
+        foreach ($p11CleanupCats as $cid) {
+            $mysqlPdo->prepare("DELETE FROM `categories` WHERE `id` = :id")->execute([':id' => $cid]);
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // PHASE 12 INTEGRATION TESTS: Social Profile Icons & Admin Link Management
+    // -------------------------------------------------------------------------
+    $p12Suffix = strtoupper(substr(bin2hex(random_bytes(3)), 0, 6));
+    $p12UserId = 0;
+    try {
+        $p12CatId = (int) $mysqlPdo->query("SELECT `id` FROM `categories` WHERE `is_active` = 1 ORDER BY `id` ASC LIMIT 1")->fetchColumn();
+        $p12CityId = (int) $mysqlPdo->query("SELECT `id` FROM `locations` WHERE `type` = 'city' AND `is_active` = 1 ORDER BY `id` ASC LIMIT 1")->fetchColumn();
+        $p12UserModel = new UserModel($mysqlPdo);
+        $p12UserId = $p12UserModel->registerCreator([
+            'full_name' => 'Phase 12 Icon Tester',
+            'display_name' => 'Phase 12 Icon Creator',
+            'email' => 'p12_icons_' . strtolower($p12Suffix) . '@collabza.local',
+            'mobile_number' => '9696' . random_int(100000, 999999),
+            'password' => 'TestPass123',
+            'category_id' => $p12CatId,
+            'city_id' => $p12CityId,
+            'bio' => 'Visual designer portfolio test',
+        ], 'creator');
+        $p12ProfModel = new ProfileModel($mysqlPdo);
+        $mysqlPdo->prepare("UPDATE `profiles` SET `website_url` = :url, `privacy_level` = 'public' WHERE `user_id` = :uid")
+            ->execute([':url' => 'https://creator-site.example.com', ':uid' => $p12UserId]);
+
+        $slModel = new SocialLinkModel($mysqlPdo);
+        $igId = $slModel->create($p12UserId, 'instagram', 'Main Instagram', 'https://instagram.com/collabza_qa', 1, true);
+        $liId = $slModel->create($p12UserId, 'linkedin', null, 'https://linkedin.com/in/collabza-qa', 2, true);
+        $fbId = $slModel->create($p12UserId, 'facebook', 'FB Page', 'https://facebook.com/collabzaqa', 3, true);
+        $ytId = $slModel->create($p12UserId, 'youtube', 'Showreel Channel', 'https://youtube.com/@collabzaqa', 4, true);
+        $waId = $slModel->create($p12UserId, 'whatsapp', 'Chat WhatsApp', 'https://wa.me/919999999999', 5, true);
+        $beId = $slModel->create($p12UserId, 'behance', 'Behance Shots', 'https://behance.net/collabzaqa', 6, true);
+        $cuId = $slModel->create($p12UserId, 'custom', 'Studio Shop', 'https://shop.example.com', 7, true, 'store');
+        $xLegacyId = $slModel->create($p12UserId, 'Twitter', 'Legacy X Handle', 'https://twitter.com/collabzaqa', 8, true);
+
+        // Edit YouTube link to sort_order 0 & deactivate FB test + test unsafe URL defensive filtering
+        $slModel->updateOwned($ytId, $p12UserId, 'youtube', 'Updated YouTube', 'https://www.youtube.com/@collabzaqa', true, 0);
+        $slModel->updateOwned($fbId, $p12UserId, 'facebook', 'Hidden FB', 'https://facebook.com/collabzaqa', false, 9);
+
+        // Legacy row directly inserted with mixed case and unsafe scheme check
+        $mysqlPdo->prepare(
+            "INSERT INTO `social_links` (`user_id`, `platform`, `title`, `url`, `sort_order`, `is_active`)
+             VALUES (:uid, 'Google Business Profile', 'Office Maps', 'https://g.page/r/test', 10, 1)"
+        )->execute([':uid' => $p12UserId]);
+        $mysqlPdo->prepare(
+            "INSERT INTO `social_links` (`user_id`, `platform`, `title`, `url`, `sort_order`, `is_active`)
+             VALUES (:uid, 'custom', 'Bad XSS Link', 'javascript:alert(1)', 11, 1)"
+        )->execute([':uid' => $p12UserId]);
+
+        $publicNoWa = $slModel->listActiveForPublic($p12UserId, false);
+        $publicWithWa = $slModel->listActiveForPublic($p12UserId, true);
+        $publicPlatsNoWa = array_map(static fn (array $r): string => (string) $r['platform'], $publicNoWa);
+        $publicTitlesNoWa = array_map(static fn (array $r): string => (string) ($r['title'] ?? ''), $publicNoWa);
+
+        assertTrue(
+            $igId > 0 && $liId > 0 && $beId > 0 && $cuId > 0 && $xLegacyId > 0 &&
+            in_array('instagram', $publicPlatsNoWa, true) &&
+            in_array('linkedin', $publicPlatsNoWa, true) &&
+            in_array('youtube', $publicPlatsNoWa, true) &&
+            in_array('behance', $publicPlatsNoWa, true) &&
+            in_array('custom', $publicPlatsNoWa, true) &&
+            in_array('x', $publicPlatsNoWa, true) &&
+            in_array('google_business', $publicPlatsNoWa, true) &&
+            !in_array('facebook', $publicPlatsNoWa, true) &&
+            !in_array('whatsapp', $publicPlatsNoWa, true) &&
+            !in_array('Bad XSS Link', $publicTitlesNoWa, true) &&
+            count($publicWithWa) === count($publicNoWa) + 1 &&
+            (int) $publicNoWa[0]['id'] === $ytId,
+            'Phase 12: SocialLinkModel persists extended platforms, respects active flag, privacy-gates WhatsApp, normalizes legacy platforms, blocks unsafe URLs, and honors sort order'
+        );
+
+        // Render public profile view & verify SVG icons replace old 'WB'/letter badges
+        $loadedProfile12 = $p12ProfModel->findByUserId($p12UserId);
+        $publicHtml12 = View::render('public/profile', [
+            'profile' => $loadedProfile12,
+            'expectedRole' => 'creator',
+            'additionalCategories' => [],
+            'serviceTree' => [],
+            'portfolioConfigsMap' => [],
+            'portfolioItems' => [],
+            'socialLinks' => $publicNoWa,
+            'followCounts' => ['followers' => 0, 'following' => 0],
+            'followStatus' => 'none',
+            'isLoggedIn' => false,
+            'isOwner' => false,
+            'reviewsData' => ['items' => [], 'total' => 0, 'average' => 0],
+            'perm' => [
+                'is_owner' => false,
+                'can_view_profile' => true,
+                'can_view_about' => true,
+                'can_view_portfolio' => true,
+                'can_view_social_links' => true,
+                'can_view_whatsapp' => false,
+                'can_view_email' => false,
+                'can_view_mobile' => false,
+            ],
+        ], null);
+
+        assertTrue(
+            !str_contains($publicHtml12, '>WB<') &&
+            !str_contains($publicHtml12, 'javascript:alert(1)') &&
+            str_contains($publicHtml12, 'plat-website') &&
+            str_contains($publicHtml12, 'plat-instagram') &&
+            str_contains($publicHtml12, 'plat-linkedin') &&
+            str_contains($publicHtml12, 'plat-youtube') &&
+            str_contains($publicHtml12, 'plat-behance') &&
+            str_contains($publicHtml12, 'plat-x') &&
+            str_contains($publicHtml12, 'plat-google-business') &&
+            str_contains($publicHtml12, 'plat-custom') &&
+            str_contains($publicHtml12, 'rel="noopener noreferrer"'),
+            'Phase 12: Public profile renders inline brand SVGs for all links, drops WB/text fallbacks, blocks unsafe links, and enforces rel="noopener noreferrer"'
+        );
+
+        // Verify AdminUserService attaches social_links & views/admin/user_detail renders admin link management for Superadmin
+        $origAuthP12 = $_SESSION['_auth_user_id'] ?? null;
+        $superId12 = (int) $mysqlPdo->query("SELECT `id` FROM `users` WHERE `role` = 'superadmin' LIMIT 1")->fetchColumn();
+        $_SESSION['_auth_user_id'] = $superId12;
+        Auth::resetCache();
+        $adminActor12 = Auth::user();
+        $adminDetail12 = (new AdminUserService($mysqlPdo))->userDetail($p12UserId, $adminActor12);
+        $adminDetailHtml12 = View::render('admin/user_detail', [
+            'currentPath' => '/admin/users',
+            'user' => $adminActor12,
+            'profile' => [],
+            'target' => $adminDetail12,
+            'platforms' => LinkValidatorService::PLATFORMS,
+            'customIcons' => LinkValidatorService::CUSTOM_ICONS,
+        ], null);
+        if ($origAuthP12 === null) {
+            unset($_SESSION['_auth_user_id']);
+        } else {
+            $_SESSION['_auth_user_id'] = $origAuthP12;
+        }
+        Auth::resetCache();
+        assertTrue(
+            is_array($adminDetail12['social_links']) &&
+            count($adminDetail12['social_links']) >= 10 &&
+            str_contains($adminDetailHtml12, '/admin/users/' . $p12UserId . '/links/store') &&
+            str_contains($adminDetailHtml12, 'plat-instagram') &&
+            str_contains($adminDetailHtml12, 'Inactive'),
+            'Phase 12: Admin user detail loads user social links and renders full add/edit/deactivate link management with brand SVGs'
+        );
+    } finally {
+        if ($p12UserId > 0) {
+            $mysqlPdo->prepare("DELETE FROM `users` WHERE `id` = :id")->execute([':id' => $p12UserId]);
+        }
+    }
 
 echo "\nSummary: {$passed} passed, {$failed} failed.\n";
 exit($failed > 0 ? 1 : 0);

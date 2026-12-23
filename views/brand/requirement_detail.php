@@ -8,8 +8,21 @@
             <h1 style="margin:8px 0 4px;font-size:1.5rem;font-weight:800;"><?= e((string) $requirement['title']) ?></h1>
             <p class="muted" style="margin:0;">
                 <?= e((string) $requirement['category_name']) ?>
+                <?php if (!empty($requirement['service_groups']) && count((array) $requirement['service_groups']) > 1): ?>
+                    (+<?= count((array) $requirement['service_groups']) - 1 ?> more)
+                <?php endif; ?>
                 &middot; Distribution: <strong><?= e(ucwords(str_replace('_', ' ', (string) ($requirement['distribution_status'] ?? 'pending')))) ?></strong>
             </p>
+            <?php if (!empty($requirement['service_groups'])): ?>
+                <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;">
+                    <?php foreach ($requirement['service_groups'] as $grp): ?>
+                        <span class="pill <?= !empty($grp['is_primary']) ? 'pill-indigo' : 'pill-slate' ?>" style="font-size:0.76rem;"><?= e((string) $grp['name']) ?></span>
+                        <?php foreach ($grp['subcategories'] ?? [] as $sc): ?>
+                            <span class="pill pill-slate" style="font-size:0.72rem;"><?= e((string) $sc['name']) ?></span>
+                        <?php endforeach; ?>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <?php if (in_array($st, ['draft', 'rejected'], true)): ?>

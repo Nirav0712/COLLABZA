@@ -86,7 +86,7 @@
                 var cardType = (card.getAttribute('data-type') || '').toLowerCase();
 
                 var matchQ = !q || text.indexOf(q) !== -1;
-                var matchCat = !cat || cardCat === cat;
+                var matchCat = !cat || cardCat.split(/\s+/).indexOf(cat) !== -1;
                 var matchCity = !city || cardCity.indexOf(city) !== -1;
                 var matchType = !type || cardType === type;
 
@@ -428,5 +428,333 @@
         document.addEventListener('DOMContentLoaded', initCategoryAdminAndDependentSelects);
     } else {
         initCategoryAdminAndDependentSelects();
+    }
+})();
+
+
+(function () {
+    'use strict';
+
+    function initPhase11Widgets() {
+        // 1. Collapsible Admin Sidebar Groups & Mobile Sidebar Drawer
+        var sbStorageKey = 'collabza_sb_groups';
+        var savedState = {};
+        try {
+            savedState = JSON.parse(localStorage.getItem(sbStorageKey) || '{}') || {};
+        } catch (e) {
+            savedState = {};
+        }
+
+        document.querySelectorAll('[data-sb-group]').forEach(function (group) {
+            var key = group.getAttribute('data-sb-group');
+            var btn = group.querySelector('[data-sb-group-toggle]');
+            if (!btn || !key) return;
+
+            if (!group.classList.contains('is-active-group') && savedState[key] === true) {
+                group.classList.add('is-open');
+                btn.setAttribute('aria-expanded', 'true');
+            }
+
+            btn.addEventListener('click', function () {
+                var willOpen = !group.classList.contains('is-open');
+                group.classList.toggle('is-open', willOpen);
+                btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+                savedState[key] = willOpen;
+                try {
+                    localStorage.setItem(sbStorageKey, JSON.stringify(savedState));
+                } catch (e) {}
+            });
+        });
+
+        var sbMobileBtn = document.querySelector('[data-sb-mobile-toggle]');
+        if (sbMobileBtn) {
+            sbMobileBtn.addEventListener('click', function () {
+                var sidebar = sbMobileBtn.closest('.dashboard-sidebar');
+                if (!sidebar) return;
+                var open = sidebar.classList.toggle('is-mobile-nav-open');
+                sbMobileBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+                sbMobileBtn.textContent = open ? 'Close' : 'Menu';
+            });
+        }
+
+        // 2. Multi-Category & Multi-Subcategory Searchable Accordion Selector
+        document.querySelectorAll('[data-ms-widget]').forEach(function (widget) {
+            var searchInput = widget.querySelector('[data-ms-search]');
+            var expandAllBtn = widget.querySelector('[data-ms-expand-all]');
+            var collapseAllBtn = widget.querySelector('[data-ms-collapse-all]');
+            var chipsWrap = widget.querySelector('[data-ms-chips]');
+            var summaryEl = widget.querySelector('[data-ms-summary]');
+            var catItems = widget.querySelectorAll('[data-ms-cat-item]');
+
+            function refreshState() {
+                var selectedCats = [];
+                var selectedSubs = [];
+
+                catItems.forEach(function (item) {
+                    var cid = item.getAttribute('data-ms-cat-item');
+                    var catCheck = item.querySelector('[data-ms-cat-check]');
+                    var subChecks = item.querySelectorAll('[data-ms-sub-check]');
+                    var badge = item.querySelector('[data-ms-cat-badge]');
+                    var subCheckedInCat = 0;
+
+                    if (catCheck && catCheck.checked) {
+                        selectedCats.push({ id: cid, label: catCheck.getAttribute('data-label') || '', checkEl: catCheck });
+                    }
+                    subChecks.forEach(function (sc) {
+                        if (sc.checked) {
+                            subCheckedInCat++;
+                            selectedSubs.push({
+                                id: sc.getAttribute('data-ms-sub-check'),
+                                label: sc.getAttribute('data-label') || '',
+                                parentLabel: sc.getAttribute('data-parent-label') || '',
+                                checkEl: sc
+                            });
+                        }
+                    });
+
+                    if (badge) {
+                        badge.textContent = subCheckedInCat + ' / ' + subChecks.length + ' services';
+                        badge.className = 'pill ' + ((catCheck && catCheck.checked) || subCheckedInCat > 0 ? 'pill-indigo' : 'pill-slate');
+                    }
+                });
+
+                if (summaryEl) {
+                    summaryEl.textContent = selectedCats.length + ' Categories · ' + selectedSubs.length + ' Services selected';
+                }
+
+                if (chipsWrap) {
+                    chipsWrap.innerHTML = '';
+                    selectedCats.forEach(function (cat) {
+                        var chip = document.createElement('span');
+                        chip.className = 'ms-chip';
+                        chip.textContent = cat.label + ' ';
+                        var rm = document.createElement('button');
+                        rm.type = 'button';
+                        rm.className = 'ms-chip-rm';
+                        rm.setAttribute('aria-label', 'Remove category ' + cat.label);
+                        rm.textContent = '×';
+                        rm.addEventListener('click', function () {
+                            cat.checkEl.checked = false;
+                            var item = cat.checkEl.closest('[data-ms-cat-item]');
+                            if (item) {
+                                item.querySelectorAll('[data-ms-sub-check]').forEach(function (sc) { sc.checked = false; });
+                            }
+                            refreshState();
+                        });
+                        chip.appendChild(rm);
+                        chipsWrap.appendChild(chip);
+                    });
+
+                    selectedSubs.forEach(function (sub) {
+                        var chip = document.createElement('span');
+                        chip.className = 'ms-chip ms-chip-sub';
+                        chip.textContent = sub.label + ' ';
+                        var rm = document.createElement('button');
+                        rm.type = 'button';
+                        rm.className = 'ms-chip-rm';
+                        rm.setAttribute('aria-label', 'Remove service ' + sub.label);
+                        rm.textContent = '×';
+                        rm.addEventListener('click', function () {
+                            sub.checkEl.checked = false;
+                            refreshState();
+                        });
+                        chip.appendChild(rm);
+                        chipsWrap.appendChild(chip);
+                    });
+                }
+            }
+
+            widget.querySelectorAll('[data-ms-toggle]').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    var item = btn.closest('[data-ms-cat-item]');
+                    if (!item) return;
+                    var open = item.classList.toggle('is-open');
+                    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+                    btn.textContent = open ? 'Hide' : 'Select';
+                });
+            });
+
+            widget.querySelectorAll('[data-ms-cat-check]').forEach(function (catCheck) {
+                catCheck.addEventListener('change', function () {
+                    var item = catCheck.closest('[data-ms-cat-item]');
+                    if (!item) return;
+                    if (catCheck.checked) {
+                        item.classList.add('is-open');
+                        var t = item.querySelector('[data-ms-toggle]');
+                        if (t) { t.setAttribute('aria-expanded', 'true'); t.textContent = 'Hide'; }
+                    } else {
+                        item.querySelectorAll('[data-ms-sub-check]').forEach(function (sc) {
+                            sc.checked = false;
+                        });
+                    }
+                    refreshState();
+                });
+            });
+
+            widget.querySelectorAll('[data-ms-sub-check]').forEach(function (subCheck) {
+                subCheck.addEventListener('change', function () {
+                    if (subCheck.checked) {
+                        var item = subCheck.closest('[data-ms-cat-item]');
+                        var catCheck = item ? item.querySelector('[data-ms-cat-check]') : null;
+                        if (catCheck && !catCheck.checked) {
+                            catCheck.checked = true;
+                        }
+                    }
+                    refreshState();
+                });
+            });
+
+            if (expandAllBtn) {
+                expandAllBtn.addEventListener('click', function () {
+                    catItems.forEach(function (item) {
+                        item.classList.add('is-open');
+                        var t = item.querySelector('[data-ms-toggle]');
+                        if (t) { t.setAttribute('aria-expanded', 'true'); t.textContent = 'Hide'; }
+                    });
+                });
+            }
+
+            if (collapseAllBtn) {
+                collapseAllBtn.addEventListener('click', function () {
+                    catItems.forEach(function (item) {
+                        item.classList.remove('is-open');
+                        var t = item.querySelector('[data-ms-toggle]');
+                        if (t) { t.setAttribute('aria-expanded', 'false'); t.textContent = 'Select'; }
+                    });
+                });
+            }
+
+            if (searchInput) {
+                searchInput.addEventListener('input', function () {
+                    var q = searchInput.value.trim().toLowerCase();
+                    catItems.forEach(function (item) {
+                        var catName = item.getAttribute('data-ms-cat-name') || '';
+                        var catMatches = !q || catName.indexOf(q) !== -1;
+                        var anySubMatches = false;
+                        item.querySelectorAll('[data-ms-sub-item]').forEach(function (subEl) {
+                            var subName = subEl.getAttribute('data-ms-sub-name') || '';
+                            var match = !q || catMatches || subName.indexOf(q) !== -1;
+                            subEl.style.display = match ? '' : 'none';
+                            if (match) anySubMatches = true;
+                        });
+                        var showCat = catMatches || anySubMatches;
+                        item.style.display = showCat ? '' : 'none';
+                        if (q && showCat) {
+                            item.classList.add('is-open');
+                        }
+                    });
+                });
+            }
+
+            refreshState();
+        });
+
+        // 3. Dynamic Category-Specific Portfolio Field Renderer
+        var pfCatSelect = document.querySelector('[data-portfolio-cat-select]');
+        var pfSchemaWrap = document.getElementById('pfDynamicSchemaWrap');
+        var pfSchemaTitle = document.getElementById('pfDynamicSchemaTitle');
+        var pfMediaHint = document.getElementById('pfDynamicMediaHint');
+        var pfFieldsGrid = document.getElementById('pfDynamicFieldsGrid');
+
+        if (pfCatSelect && pfSchemaWrap && pfFieldsGrid) {
+            var schemas = {};
+            var oldMeta = {};
+            try { schemas = JSON.parse(pfSchemaWrap.getAttribute('data-portfolio-schemas') || '{}') || {}; } catch (e) {}
+            try { oldMeta = JSON.parse(pfSchemaWrap.getAttribute('data-portfolio-old-meta') || '{}') || {}; } catch (e) {}
+
+            var renderPortfolioFields = function () {
+                var cid = String(pfCatSelect.value || '');
+                var cfg = cid && schemas[cid] ? schemas[cid] : null;
+                if (!cfg || !Array.isArray(cfg.fields) || cfg.fields.length === 0) {
+                    pfSchemaWrap.style.display = 'none';
+                    pfFieldsGrid.innerHTML = '';
+                    return;
+                }
+
+                pfSchemaTitle.textContent = cfg.config_label || 'Category-Specific Portfolio Details';
+                if (pfMediaHint && Array.isArray(cfg.allowed_media_types)) {
+                    pfMediaHint.textContent = 'Suggested: ' + cfg.allowed_media_types.join(', ');
+                }
+                pfFieldsGrid.innerHTML = '';
+
+                cfg.fields.forEach(function (field) {
+                    var group = document.createElement('div');
+                    group.className = field.type === 'textarea' ? 'form-group full' : 'form-group';
+                    var label = document.createElement('label');
+                    label.className = 'form-label';
+                    label.textContent = field.label || field.key;
+                    if (field.required) {
+                        var reqSpan = document.createElement('span');
+                        reqSpan.className = 'req';
+                        reqSpan.textContent = ' *';
+                        label.appendChild(reqSpan);
+                    }
+                    group.appendChild(label);
+
+                    var prevVal = oldMeta && oldMeta[field.key] != null ? String(oldMeta[field.key]) : '';
+                    var inputEl;
+                    if (field.type === 'textarea') {
+                        inputEl = document.createElement('textarea');
+                        inputEl.rows = 2;
+                        inputEl.value = prevVal;
+                    } else if (field.type === 'select' && Array.isArray(field.options)) {
+                        inputEl = document.createElement('select');
+                        var defOpt = document.createElement('option');
+                        defOpt.value = '';
+                        defOpt.textContent = 'Select...';
+                        inputEl.appendChild(defOpt);
+                        field.options.forEach(function (optVal) {
+                            var opt = document.createElement('option');
+                            opt.value = optVal;
+                            opt.textContent = optVal;
+                            if (prevVal === optVal) opt.selected = true;
+                            inputEl.appendChild(opt);
+                        });
+                    } else {
+                        inputEl = document.createElement('input');
+                        inputEl.type = field.type === 'url' ? 'url' : (field.type === 'number' ? 'number' : 'text');
+                        inputEl.value = prevVal;
+                    }
+
+                    inputEl.className = 'form-control';
+                    inputEl.name = 'meta[' + field.key + ']';
+                    if (field.placeholder) inputEl.placeholder = field.placeholder;
+                    if (field.required) inputEl.required = true;
+                    group.appendChild(inputEl);
+                    pfFieldsGrid.appendChild(group);
+                });
+
+                pfSchemaWrap.style.display = 'block';
+            };
+
+            pfCatSelect.addEventListener('change', renderPortfolioFields);
+            renderPortfolioFields();
+        }
+
+        // 4. Admin Portfolio Config Builder (+ Add Field button)
+        document.querySelectorAll('[data-add-cfg-field]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var cid = btn.getAttribute('data-add-cfg-field');
+                var container = cid ? document.querySelector('[data-cfg-fields-container="' + cid + '"]') : null;
+                if (!container) return;
+                var row = document.createElement('div');
+                row.className = 'cfg-field-row';
+                row.style.cssText = 'display:grid;grid-template-columns:1.1fr 1.2fr 0.8fr 1.3fr auto;gap:8px;align-items:center;padding:8px;border:1px solid var(--border-light);border-radius:10px;background:var(--bg-page);';
+                row.innerHTML =
+                    '<input type="text" name="field_label[]" class="form-control" placeholder="Field Label" required>' +
+                    '<input type="text" name="field_key[]" class="form-control" placeholder="field_key">' +
+                    '<select name="field_type[]" class="form-control"><option value="text">Text</option><option value="textarea">Textarea</option><option value="url">Url</option><option value="number">Number</option><option value="select">Select</option></select>' +
+                    '<input type="text" name="field_placeholder[]" class="form-control" placeholder="Placeholder or options (comma-sep)">' +
+                    '<input type="hidden" name="field_options[]" value="">' +
+                    '<button type="button" class="btn btn-danger btn-sm" onclick="this.closest(\'.cfg-field-row\').remove()">Remove</button>';
+                container.appendChild(row);
+            });
+        });
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initPhase11Widgets);
+    } else {
+        initPhase11Widgets();
     }
 })();

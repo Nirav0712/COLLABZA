@@ -8,10 +8,15 @@ use App\Core\Auth;
 use App\Core\Bootstrap;
 use App\Core\Request;
 use App\Core\Response;
+use App\Core\Sanitizer;
 use App\Core\Session;
+use App\Core\Validator;
 use App\Core\View;
+use App\Models\SocialLinkModel;
+use App\Services\AdminLogService;
 use App\Services\AdminRbacService;
 use App\Services\AdminUserService;
+use App\Services\LinkValidatorService;
 use App\Services\TerritoryScopeService;
 use RuntimeException;
 
@@ -109,7 +114,155 @@ final class AdminPeopleController
             'user' => Auth::user(),
             'profile' => [],
             'target' => $detail,
+            'platforms' => LinkValidatorService::PLATFORMS,
+            'customIcons' => LinkValidatorService::CUSTOM_ICONS,
         ], 'layouts/dashboard'));
+    }
+
+    public function storeUserLink(Request $request, array $params): void
+    {
+        $id = (int) ($params['id'] ?? 0);
+        $actor = Auth::user();
+        $pdo = Bootstrap::db();
+        if (!(new TerritoryScopeService($pdo))->canAccessUser($actor, $id)) {
+            Response::html(View::renderSafeError(403, 'Territory Restricted', 'You cannot modify users outside your assigned territory.'), 403);
+            return;
+        }
+        $detail = (new AdminUserService($pdo))->userDetail($id, $actor);
+        if (!$detail) {
+            Response::html(View::renderSafeError(404, 'User Not Found', 'The requested user record could not be found.'), 404);
+            return;
+        }
+
+        $input = $request->all();
+        $platform = LinkValidatorService::normalizePlatformKey((string) ($input['platform'] ?? ''), true) ?? '';
+        $title = trim((string) ($input['title'] ?? ''));
+        $rawUrl = trim((string) ($input['url'] ?? ''));
+        $sortRaw = $input['sort_order'] ?? null;
+        $sortOrder = ($sortRaw !== null && $sortRaw !== '') ? max(0, (int) $sortRaw) : null;
+        $isActive = ($input['is_active'] ?? '1') === '1';
+        $customIcon = LinkValidatorService::normalizeCustomIcon(isset($input['custom_icon']) ? (string) $input['custom_icon'] : null);
+
+        $validator = new Validator();
+        $validator->validate(array_merge($input, ['platform' => $platform]), [
+            'platform' => 'required|in:' . implode(',', array_keys(LinkValidatorService::PLATFORMS)),
+            'title' => 'max:120',
+            'url' => 'required|max:500',
+        ]);
+        $urlCheck = LinkValidatorService::validateSocialUrl($platform, $rawUrl);
+        if (!$urlCheck['ok']) {
+            $validator->addError('url', (string) ($urlCheck['error'] ?? 'Invalid URL.'));
+        }
+        if ($validator->errors() !== []) {
+            $firstErr = 'Please enter a valid platform and URL.';
+            foreach ($validator->errors() as $msgs) {
+                if (is_array($msgs) && !empty($msgs[0])) {
+                    $firstErr = (string) $msgs[0];
+                    break;
+                }
+            }
+            Session::flash('error', $firstErr);
+            Response::redirect('/admin/users/' . $id);
+        }
+
+        $canonical = (string) ($urlCheck['platform'] ?? $platform);
+        $linkId = (new SocialLinkModel($pdo))->create(
+            $id,
+            $canonical,
+            $title !== '' ? Sanitizer::cleanText($title, 120) : null,
+            (string) $urlCheck['url'],
+            $sortOrder,
+            $isActive,
+            $customIcon
+        );
+        (new AdminLogService($pdo))->record((int) $actor['id'], 'user.social_link_added', 'social_link', $linkId, [
+            'target_user_id' => $id,
+            'platform' => $canonical,
+            'is_active' => $isActive,
+        ], $request->ip(), 'users', 'Admin added user social link');
+
+        Session::flash('success', 'Social link added to user profile.');
+        Response::redirect('/admin/users/' . $id);
+    }
+
+    public function updateUserLink(Request $request, array $params): void
+    {
+        $id = (int) ($params['id'] ?? 0);
+        $linkId = (int) ($params['linkId'] ?? 0);
+        $actor = Auth::user();
+        $pdo = Bootstrap::db();
+        if (!(new TerritoryScopeService($pdo))->canAccessUser($actor, $id)) {
+            Response::html(View::renderSafeError(403, 'Territory Restricted', 'You cannot modify users outside your assigned territory.'), 403);
+            return;
+        }
+        $model = new SocialLinkModel($pdo);
+        $existing = $model->findOwned($linkId, $id);
+        if ($existing === null) {
+            Session::flash('error', 'Social link record not found for this user.');
+            Response::redirect('/admin/users/' . $id);
+        }
+
+        $input = $request->all();
+        $platform = LinkValidatorService::normalizePlatformKey((string) ($input['platform'] ?? ''), true) ?? '';
+        $title = trim((string) ($input['title'] ?? ''));
+        $rawUrl = trim((string) ($input['url'] ?? ''));
+        $sortRaw = $input['sort_order'] ?? null;
+        $sortOrder = ($sortRaw !== null && $sortRaw !== '') ? max(0, (int) $sortRaw) : null;
+        $isActive = ($input['is_active'] ?? '1') === '1';
+        $customIcon = LinkValidatorService::normalizeCustomIcon(isset($input['custom_icon']) ? (string) $input['custom_icon'] : null);
+
+        $urlCheck = LinkValidatorService::validateSocialUrl($platform, $rawUrl);
+        if (!$urlCheck['ok']) {
+            Session::flash('error', (string) ($urlCheck['error'] ?? 'Invalid URL.'));
+            Response::redirect('/admin/users/' . $id);
+        }
+
+        $canonical = (string) ($urlCheck['platform'] ?? $platform);
+        $model->updateOwned(
+            $linkId,
+            $id,
+            $canonical,
+            $title !== '' ? Sanitizer::cleanText($title, 120) : null,
+            (string) $urlCheck['url'],
+            $isActive,
+            $sortOrder,
+            $customIcon
+        );
+        (new AdminLogService($pdo))->record((int) $actor['id'], 'user.social_link_updated', 'social_link', $linkId, [
+            'target_user_id' => $id,
+            'platform' => $canonical,
+            'is_active' => $isActive,
+        ], $request->ip(), 'users', 'Admin updated user social link');
+
+        Session::flash('success', 'User social link updated.');
+        Response::redirect('/admin/users/' . $id);
+    }
+
+    public function deleteUserLink(Request $request, array $params): void
+    {
+        $id = (int) ($params['id'] ?? 0);
+        $linkId = (int) ($params['linkId'] ?? 0);
+        $actor = Auth::user();
+        $pdo = Bootstrap::db();
+        if (!(new TerritoryScopeService($pdo))->canAccessUser($actor, $id)) {
+            Response::html(View::renderSafeError(403, 'Territory Restricted', 'You cannot modify users outside your assigned territory.'), 403);
+            return;
+        }
+        $model = new SocialLinkModel($pdo);
+        $existing = $model->findOwned($linkId, $id);
+        if ($existing === null) {
+            Session::flash('error', 'Social link record not found for this user.');
+            Response::redirect('/admin/users/' . $id);
+        }
+
+        $model->deleteOwned($linkId, $id);
+        (new AdminLogService($pdo))->record((int) $actor['id'], 'user.social_link_deleted', 'social_link', $linkId, [
+            'target_user_id' => $id,
+            'platform' => $existing['platform'] ?? 'custom',
+        ], $request->ip(), 'users', 'Admin deleted user social link');
+
+        Session::flash('success', 'User social link removed.');
+        Response::redirect('/admin/users/' . $id);
     }
 
     public function updateUserStatus(Request $request, array $params): void

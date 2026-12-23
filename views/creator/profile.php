@@ -46,9 +46,26 @@
                 <?= field_error($errors, 'starting_price') ?>
             </div>
 
-            <div class="form-group">
+            <?php
+            $oldInput = \App\Core\Session::get('_old_input', []);
+        $msTree = $categoryTree ?? [];
+        $msSelectedCatIds = is_array($oldInput) && isset($oldInput['service_category_ids']) && is_array($oldInput['service_category_ids'])
+            ? $oldInput['service_category_ids']
+            : ($selectedCategoryIds ?? (!empty($profile['category_id']) ? [(int) $profile['category_id']] : []));
+        $msSelectedSubIds = is_array($oldInput) && isset($oldInput['service_subcategory_ids']) && is_array($oldInput['service_subcategory_ids'])
+            ? $oldInput['service_subcategory_ids']
+            : ($selectedSubcategoryIds ?? (!empty($profile['subcategory_id']) ? [(int) $profile['subcategory_id']] : []));
+        $msWidgetId = 'creatorMultiServices';
+        $msTitle = 'Categories & Services You Offer';
+        $msSubtitle = 'Check one or more main categories, then independently select specific services under each. Used for Brand Requirement matching and Directory discovery.';
+        $msError = (string) ($errors['category_id'] ?? ($errors['subcategory_id'] ?? ''));
+        ?>
+        <div class="form-group full" style="margin-top:6px;">
+            <?php if ($msTree !== []): ?>
+                <?php require dirname(__DIR__) . '/partials/multi_service_selector.php'; ?>
+            <?php else: ?>
                 <label class="form-label" for="cpCategory">Primary Category <span class="req">*</span></label>
-                <select id="cpCategory" name="category_id" class="form-control <?= isset($errors['category_id']) ? 'is-invalid' : '' ?>" data-category-select required>
+                <select id="cpCategory" name="category_id" class="form-control <?= isset($errors['category_id']) ? 'is-invalid' : '' ?>" required>
                     <option value="">Select category...</option>
                     <?php $selectedCat = old('category_id', (string) ($profile['category_id'] ?? '')); ?>
                     <?php foreach ($categories as $cat): ?>
@@ -56,34 +73,8 @@
                     <?php endforeach; ?>
                 </select>
                 <?= field_error($errors, 'category_id') ?>
-            </div>
-
-            <div class="form-group">
-                <label class="form-label" for="cpSubcategory">Specialty / Subcategory</label>
-                <select id="cpSubcategory" name="subcategory_id" class="form-control <?= isset($errors['subcategory_id']) ? 'is-invalid' : '' ?>" data-subcategory-select>
-                    <option value="">Select specialty (optional)...</option>
-                    <?php $selectedSub = old('subcategory_id', (string) ($profile['subcategory_id'] ?? '')); ?>
-                    <?php foreach ($subcategories as $sub): ?>
-                        <option value="<?= (int) $sub['id'] ?>" data-category-id="<?= (int) $sub['category_id'] ?>" <?= $selectedSub === (string) $sub['id'] ? 'selected' : '' ?>>
-                            <?= e($sub['name']) ?>
-                        </option>
-                    <?php endforeach; ?>
-                </select>
-                <?= field_error($errors, 'subcategory_id') ?>
-            </div>
-
-            <div class="form-group full">
-                <label class="form-label">Additional Professional Categories (Optional)</label>
-                <div class="chip-grid">
-                    <?php $checkedAdd = $additionalCategoryIds ?? []; ?>
-                    <?php foreach ($categories as $cat): ?>
-                        <label class="chip-check">
-                            <input type="checkbox" name="additional_categories[]" value="<?= (int) $cat['id'] ?>" <?= in_array((int) $cat['id'], $checkedAdd, true) ? 'checked' : '' ?>>
-                            <span><?= e($cat['name']) ?></span>
-                        </label>
-                    <?php endforeach; ?>
-                </div>
-            </div>
+            <?php endif; ?>
+        </div>
 
             <div class="form-group">
                 <label class="form-label" for="cpCity">City <span class="req">*</span></label>
@@ -174,3 +165,12 @@
         </div>
     </form>
 </div>
+
+<?php
+if (!empty($categories)) {
+    $csrCategories = $categories;
+    $csrReturnTo = '/creator/profile';
+    $csrMyRequests = $myCustomRequests ?? [];
+    require dirname(__DIR__) . '/partials/custom_service_request_box.php';
+}
+?>

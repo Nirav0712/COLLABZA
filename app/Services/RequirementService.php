@@ -58,20 +58,46 @@ final class RequirementService
         $validator->validate($input, [
             'title' => 'required|min:5|max:200',
             'description' => 'required|min:20|max:4000',
-            'category_id' => 'required|integer',
         ]);
 
-        $catId = (int) ($input['category_id'] ?? 0);
         $taxModel = new TaxonomyModel($this->pdo);
-        $validCat = false;
-        foreach ($taxModel->activeCategories() as $c) {
-            if ((int) $c['id'] === $catId) {
-                $validCat = true;
-                break;
-            }
+        $rawCatIds = isset($input['service_category_ids']) && is_array($input['service_category_ids'])
+            ? $input['service_category_ids']
+            : (!empty($input['category_id']) ? [$input['category_id']] : []);
+        $rawSubIds = isset($input['service_subcategory_ids']) && is_array($input['service_subcategory_ids'])
+            ? $input['service_subcategory_ids']
+            : (!empty($input['subcategory_id']) ? [$input['subcategory_id']] : []);
+
+        $explicitCat = (int) ($input['category_id'] ?? 0);
+        if ($explicitCat > 0 && !in_array($explicitCat, array_map('intval', $rawCatIds), true)) {
+            array_unshift($rawCatIds, $explicitCat);
         }
-        if (!$validCat) {
-            $validator->addError('category_id', 'Please select a valid category.');
+
+        $sel = $taxModel->validateMultiSelection($rawCatIds, $rawSubIds);
+        $selectedCatIds = $sel['category_ids'];
+        $subToCatMap = $sel['sub_to_cat'];
+
+        if ($selectedCatIds === []) {
+            $validator->addError('category_id', 'Please select at least one active category.');
+        }
+        if ($sel['invalid_subcategories'] !== []) {
+            $validator->addError('subcategory_id', 'One or more selected subcategories are invalid or do not match a selected parent category.');
+        }
+
+        $catId = ($explicitCat > 0 && in_array($explicitCat, $selectedCatIds, true))
+            ? $explicitCat
+            : (int) ($selectedCatIds[0] ?? 0);
+        $subcatId = 0;
+        $explicitSub = (int) ($input['subcategory_id'] ?? 0);
+        if ($explicitSub > 0 && ($subToCatMap[$explicitSub] ?? 0) === $catId) {
+            $subcatId = $explicitSub;
+        } else {
+            foreach ($subToCatMap as $sid => $parentCid) {
+                if ((int) $parentCid === $catId) {
+                    $subcatId = (int) $sid;
+                    break;
+                }
+            }
         }
 
         $isRemote = ($input['is_remote'] ?? '') === '1' ? 1 : 0;
@@ -154,7 +180,6 @@ final class RequirementService
             $profType = 'any';
         }
 
-        $subcatId = (int) ($input['subcategory_id'] ?? 0);
         $title = mb_substr(Sanitizer::cleanString((string) $input['title']), 0, 200);
         $reqType = mb_substr(Sanitizer::cleanString((string) ($input['requirement_type'] ?? 'campaign')), 0, 80) ?: 'campaign';
 
@@ -165,6 +190,8 @@ final class RequirementService
             $reqType,
             $catId,
             $subcatId,
+            $selectedCatIds,
+            $subToCatMap,
             $profType,
             $resolvedLoc,
             $isRemote,
@@ -275,6 +302,8 @@ final class RequirementService
                     ':size' => (int) ($attachmentFile['size'] ?? 0),
                 ]);
             }
+
+            (new RequirementModel($pdo))->syncServices($id, $catId, $selectedCatIds, $subToCatMap);
 
             return $id;
         });

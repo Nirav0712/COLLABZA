@@ -159,30 +159,88 @@ final class LeadEligibilityService
         string $matchReason
     ): array {
         $locCol = $locType . '_id';
-        $catId = (int) $requirement['category_id'];
-        $subcatId = !empty($requirement['subcategory_id']) ? (int) $requirement['subcategory_id'] : null;
-        $profType = (string) ($requirement['required_professional_type'] ?? 'any');
         $reqId = (int) $requirement['id'];
+        $profType = (string) ($requirement['required_professional_type'] ?? 'any');
+
+        $reqCatIds = $this->resolveActiveRequirementCategoryIds($requirement);
+        if ($reqCatIds === []) {
+            return [];
+        }
+        $reqSubIds = $this->resolveActiveRequirementSubcategoryIds($requirement, $reqCatIds);
+
+        $hasProfSubs = $this->tableExists('profile_subcategories');
+        $params = [
+            ':loc_id' => $locId,
+            ':ra_loc_id' => $locId,
+            ':ra_loc_type' => $locType,
+            ':match_reason' => $matchReason,
+        ];
+
+        $catPh1 = $this->bindIntList($reqCatIds, 'rcm', $params);
+        $catPh2 = $this->bindIntList($reqCatIds, 'rcs', $params);
+        $catPhRa = $this->bindIntList($reqCatIds, 'rra', $params);
 
         $where = [
             "u.`role` = 'creator'",
             "u.`status` = 'active'",
             "p.`moderation_status` NOT IN ('rejected', 'suspended')",
             "p.`{$locCol}` = :loc_id",
-            "(p.`category_id` = :cat_main OR EXISTS (SELECT 1 FROM `profile_categories` pc WHERE pc.`user_id` = u.`id` AND pc.`category_id` = :cat_sub))",
-        ];
-        $params = [
-            ':loc_id' => $locId,
-            ':cat_main' => $catId,
-            ':cat_sub' => $catId,
-            ':ra_loc_id' => $locId,
-            ':ra_loc_type' => $locType,
-            ':ra_cat_id' => $catId,
+            "(
+                (p.`category_id` IN ({$catPh1}) AND EXISTS (SELECT 1 FROM `categories` cp WHERE cp.`id` = p.`category_id` AND cp.`is_active` = 1))
+                OR EXISTS (
+                    SELECT 1
+                    FROM `profile_categories` pc
+                    JOIN `categories` ac ON ac.`id` = pc.`category_id` AND ac.`is_active` = 1
+                    WHERE pc.`user_id` = u.`id` AND pc.`category_id` IN ({$catPh2})
+                )
+            )",
         ];
 
-        if ($strictSubcat && $subcatId !== null) {
-            $where[] = "p.`subcategory_id` = :subcat_id";
-            $params[':subcat_id'] = $subcatId;
+        if ($strictSubcat && $reqSubIds !== []) {
+            $subPh1 = $this->bindIntList($reqSubIds, 'rsm', $params);
+            if ($hasProfSubs) {
+                $subPh2 = $this->bindIntList($reqSubIds, 'rss', $params);
+                $where[] = "(
+                    (p.`subcategory_id` IN ({$subPh1}) AND EXISTS (SELECT 1 FROM `subcategories` sc0 JOIN `categories` c0 ON c0.`id` = sc0.`category_id` AND c0.`is_active` = 1 WHERE sc0.`id` = p.`subcategory_id` AND sc0.`is_active` = 1))
+                    OR EXISTS (
+                        SELECT 1
+                        FROM `profile_subcategories` ps
+                        JOIN `subcategories` sc ON sc.`id` = ps.`subcategory_id` AND sc.`is_active` = 1
+                        JOIN `categories` pc2 ON pc2.`id` = sc.`category_id` AND pc2.`is_active` = 1
+                        WHERE ps.`user_id` = u.`id` AND ps.`subcategory_id` IN ({$subPh2})
+                    )
+                )";
+            } else {
+                $where[] = "(p.`subcategory_id` IN ({$subPh1}) AND EXISTS (SELECT 1 FROM `subcategories` sc0 JOIN `categories` c0 ON c0.`id` = sc0.`category_id` AND c0.`is_active` = 1 WHERE sc0.`id` = p.`subcategory_id` AND sc0.`is_active` = 1))";
+            }
+        }
+
+        // Compute multi-service match score (ranking remains primary sort; service overlap acts as tie-breaker)
+        $catPhScore1 = $this->bindIntList($reqCatIds, 'ms_c1', $params);
+        $catPhScore2 = $this->bindIntList($reqCatIds, 'ms_c2', $params);
+        $scoreExpr = "(
+            CASE WHEN p.`category_id` IN ({$catPhScore1}) THEN 1 ELSE 0 END
+            + (SELECT COUNT(DISTINCT pc_m.`category_id`) FROM `profile_categories` pc_m WHERE pc_m.`user_id` = u.`id` AND pc_m.`category_id` IN ({$catPhScore2}) AND pc_m.`category_id` <> COALESCE(p.`category_id`, 0))
+        )";
+        if ($reqSubIds !== []) {
+            $subPhScore = $this->bindIntList($reqSubIds, 'ms_s1', $params);
+            if ($hasProfSubs) {
+                $scoreExpr = "({$scoreExpr} + (
+                    SELECT COUNT(DISTINCT sc_m.`id`)
+                    FROM `subcategories` sc_m
+                    WHERE sc_m.`id` IN ({$subPhScore})
+                      AND sc_m.`is_active` = 1
+                      AND (
+                          p.`subcategory_id` = sc_m.`id`
+                          OR EXISTS (
+                              SELECT 1 FROM `profile_subcategories` ps_m
+                              WHERE ps_m.`user_id` = u.`id` AND ps_m.`subcategory_id` = sc_m.`id`
+                          )
+                      )
+                ) * 10)";
+            } else {
+                $scoreExpr = "({$scoreExpr} + (CASE WHEN p.`subcategory_id` IN ({$subPhScore}) THEN 10 ELSE 0 END))";
+            }
         }
 
         if ($profType !== 'any') {
@@ -210,7 +268,9 @@ final class LeadEligibilityService
 
         $sql = "SELECT u.`id` AS `user_id`, p.`display_name`, p.`username`, p.`account_type`, p.`is_verified`,
                        {$slabSelect},
-                       ra.`rank_position`, ra.`ranking_score`,
+                       MIN(ra.`rank_position`) AS `rank_position`,
+                       MAX(ra.`ranking_score`) AS `ranking_score`,
+                       {$scoreExpr} AS `service_match_score`,
                        :match_reason AS `eligibility_reason`
                 FROM `users` u
                 JOIN `profiles` p ON p.`user_id` = u.`id`
@@ -219,19 +279,113 @@ final class LeadEligibilityService
                   ON ra.`user_id` = u.`id`
                  AND ra.`location_id` = :ra_loc_id
                  AND ra.`location_type` = :ra_loc_type
-                 AND ra.`category_id` = :ra_cat_id
+                 AND ra.`category_id` IN ({$catPhRa})
                  AND ra.`is_active` = 1
                  AND ra.`expires_at` >= CURDATE()
                 WHERE " . implode(' AND ', $where) . "
                 GROUP BY u.`id`
-                ORDER BY COALESCE(ra.`rank_position`, 999999) ASC, {$orderSlab} COALESCE(ra.`ranking_score`, 0) DESC, u.`id` ASC";
+                ORDER BY COALESCE(MIN(ra.`rank_position`), 999999) ASC, {$orderSlab} COALESCE(MAX(ra.`ranking_score`), 0) DESC, `service_match_score` DESC, u.`id` ASC";
 
-        $params[':match_reason'] = $matchReason;
         $stmt = $this->pdo->prepare($sql);
         foreach ($params as $k => $v) {
             $stmt->bindValue($k, $v, is_int($v) ? PDO::PARAM_INT : PDO::PARAM_STR);
         }
         $stmt->execute();
         return $stmt->fetchAll();
+    }
+
+    /**
+     * @param array<string, mixed> $requirement
+     * @return array<int, int>
+     */
+    private function resolveActiveRequirementCategoryIds(array $requirement): array
+    {
+        $ids = [];
+        $reqId = (int) ($requirement['id'] ?? 0);
+        if ($reqId > 0 && $this->tableExists('requirement_categories')) {
+            $stmt = $this->pdo->prepare(
+                "SELECT rc.`category_id`
+                 FROM `requirement_categories` rc
+                 INNER JOIN `categories` c ON c.`id` = rc.`category_id` AND c.`is_active` = 1
+                 WHERE rc.`requirement_id` = :rid
+                 ORDER BY rc.`is_primary` DESC, rc.`id` ASC"
+            );
+            $stmt->execute([':rid' => $reqId]);
+            $ids = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+        }
+        if (!empty($requirement['category_id'])) {
+            $mainCid = (int) $requirement['category_id'];
+            $chk = $this->pdo->prepare("SELECT `id` FROM `categories` WHERE `id` = :id AND `is_active` = 1 LIMIT 1");
+            $chk->execute([':id' => $mainCid]);
+            if ($chk->fetchColumn() && !in_array($mainCid, $ids, true)) {
+                $ids[] = $mainCid;
+            }
+        }
+        return array_values(array_unique(array_filter($ids, static fn (int $id): bool => $id > 0)));
+    }
+
+    /**
+     * @param array<string, mixed> $requirement
+     * @param array<int, int> $activeCatIds
+     * @return array<int, int>
+     */
+    private function resolveActiveRequirementSubcategoryIds(array $requirement, array $activeCatIds): array
+    {
+        if ($activeCatIds === []) {
+            return [];
+        }
+        $ids = [];
+        $reqId = (int) ($requirement['id'] ?? 0);
+        if ($reqId > 0 && $this->tableExists('requirement_subcategories')) {
+            $stmt = $this->pdo->prepare(
+                "SELECT rs.`subcategory_id`
+                 FROM `requirement_subcategories` rs
+                 INNER JOIN `subcategories` sc ON sc.`id` = rs.`subcategory_id` AND sc.`is_active` = 1
+                 INNER JOIN `categories` c ON c.`id` = sc.`category_id` AND c.`is_active` = 1
+                 WHERE rs.`requirement_id` = :rid"
+            );
+            $stmt->execute([':rid' => $reqId]);
+            foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $sid) {
+                $ids[] = (int) $sid;
+            }
+        }
+        if (!empty($requirement['subcategory_id'])) {
+            $mainSid = (int) $requirement['subcategory_id'];
+            $chk = $this->pdo->prepare(
+                "SELECT sc.`id`
+                 FROM `subcategories` sc
+                 INNER JOIN `categories` c ON c.`id` = sc.`category_id` AND c.`is_active` = 1
+                 WHERE sc.`id` = :id AND sc.`is_active` = 1 LIMIT 1"
+            );
+            $chk->execute([':id' => $mainSid]);
+            if ($chk->fetchColumn() && !in_array($mainSid, $ids, true)) {
+                $ids[] = $mainSid;
+            }
+        }
+        return array_values(array_unique(array_filter($ids, static fn (int $id): bool => $id > 0)));
+    }
+
+    /**
+     * @param array<int, int> $ints
+     * @param array<string, mixed> $params
+     */
+    private function bindIntList(array $ints, string $prefix, array &$params): string
+    {
+        $holders = [];
+        foreach (array_values($ints) as $i => $val) {
+            $key = ':' . $prefix . '_' . $i;
+            $holders[] = $key;
+            $params[$key] = (int) $val;
+        }
+        return implode(',', $holders);
+    }
+
+    private function tableExists(string $table): bool
+    {
+        $stmt = $this->pdo->prepare(
+            "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :t"
+        );
+        $stmt->execute([':t' => $table]);
+        return (int) $stmt->fetchColumn() > 0;
     }
 }

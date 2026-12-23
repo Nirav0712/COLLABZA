@@ -23,55 +23,127 @@ final class AdminTaxonomyLocationService
     }
 
     /**
+     * @param array<string, mixed> $filters
      * @return array{categories: array<int, array<string, mixed>>, subcategories: array<int, array<string, mixed>>}
      */
-    public function listTaxonomy(): array
+    public function listTaxonomy(array $filters = []): array
     {
+        $hasProfSubs = $this->tableExists('profile_subcategories');
+        $hasReqCats = $this->tableExists('requirement_categories');
+        $hasReqSubs = $this->tableExists('requirement_subcategories');
+        $hasPiSub = $this->columnExists('portfolio_items', 'subcategory_id');
+
+        $profSubCountExpr = $hasProfSubs
+            ? "(SELECT COUNT(*) FROM `profile_subcategories` ps WHERE ps.`category_id` = c.`id`)"
+            : "0";
+        $reqCatCountExpr = $hasReqCats
+            ? "(SELECT COUNT(*) FROM `requirement_categories` rc WHERE rc.`category_id` = c.`id`)"
+            : "0";
+
         $cats = $this->pdo->query(
             "SELECT c.*,
                     (SELECT COUNT(*) FROM `subcategories` s WHERE s.`category_id` = c.`id`) AS `subcategories_count`,
                     (SELECT COUNT(*) FROM `profiles` p WHERE p.`category_id` = c.`id`) AS `profiles_count`,
                     (SELECT COUNT(*) FROM `profile_categories` pc WHERE pc.`category_id` = c.`id`) AS `profile_categories_count`,
+                    {$profSubCountExpr} AS `profile_subcategories_count`,
                     (SELECT COUNT(*) FROM `portfolio_items` pi WHERE pi.`category_id` = c.`id`) AS `portfolio_items_count`,
                     (SELECT COUNT(*) FROM `requirements` r WHERE r.`category_id` = c.`id`) AS `requirements_count`,
+                    {$reqCatCountExpr} AS `requirement_categories_count`,
                     (SELECT COUNT(*) FROM `ranking_allocations` ra WHERE ra.`category_id` = c.`id`) AS `ranking_allocations_count`,
                     (SELECT COUNT(*) FROM `ranking_history` rh WHERE rh.`category_id` = c.`id`) AS `ranking_history_count`
              FROM `categories` c
              ORDER BY c.`sort_order` ASC, c.`name` ASC"
         )->fetchAll() ?: [];
 
+        $search = mb_strtolower(trim((string) ($filters['q'] ?? '')), 'UTF-8');
+        $statusFilter = trim((string) ($filters['status'] ?? ''));
+        $catFilter = (int) ($filters['category_id'] ?? 0);
+
+        $filteredCats = [];
         foreach ($cats as &$cat) {
             $usage = (int) $cat['subcategories_count']
                 + (int) $cat['profiles_count']
                 + (int) $cat['profile_categories_count']
+                + (int) $cat['profile_subcategories_count']
                 + (int) $cat['portfolio_items_count']
                 + (int) $cat['requirements_count']
+                + (int) $cat['requirement_categories_count']
                 + (int) $cat['ranking_allocations_count']
                 + (int) $cat['ranking_history_count'];
             $cat['usage_count'] = $usage;
             $cat['can_delete'] = $usage === 0;
+
+            if ($search !== '') {
+                $hay = mb_strtolower((string) $cat['name'] . ' ' . (string) $cat['slug'] . ' ' . (string) ($cat['description'] ?? ''), 'UTF-8');
+                if (!str_contains($hay, $search)) {
+                    continue;
+                }
+            }
+            if ($statusFilter === 'active' && (int) $cat['is_active'] !== 1) {
+                continue;
+            }
+            if ($statusFilter === 'inactive' && (int) $cat['is_active'] !== 0) {
+                continue;
+            }
+            $filteredCats[] = $cat;
         }
         unset($cat);
+
+        $subProfExpr = $hasProfSubs
+            ? "(SELECT COUNT(*) FROM `profile_subcategories` ps WHERE ps.`subcategory_id` = s.`id`)"
+            : "0";
+        $subReqExpr = $hasReqSubs
+            ? "(SELECT COUNT(*) FROM `requirement_subcategories` rs WHERE rs.`subcategory_id` = s.`id`)"
+            : "0";
+        $subPiExpr = $hasPiSub
+            ? "(SELECT COUNT(*) FROM `portfolio_items` pi WHERE pi.`subcategory_id` = s.`id`)"
+            : "0";
 
         $subs = $this->pdo->query(
             "SELECT s.*,
                     c.`name` AS `category_name`,
                     c.`is_active` AS `category_is_active`,
                     (SELECT COUNT(*) FROM `profiles` p WHERE p.`subcategory_id` = s.`id`) AS `profiles_count`,
-                    (SELECT COUNT(*) FROM `requirements` r WHERE r.`subcategory_id` = s.`id`) AS `requirements_count`
+                    {$subProfExpr} AS `profile_subcategories_count`,
+                    (SELECT COUNT(*) FROM `requirements` r WHERE r.`subcategory_id` = s.`id`) AS `requirements_count`,
+                    {$subReqExpr} AS `requirement_subcategories_count`,
+                    {$subPiExpr} AS `portfolio_items_count`
              FROM `subcategories` s
              INNER JOIN `categories` c ON c.`id` = s.`category_id`
              ORDER BY c.`sort_order` ASC, s.`sort_order` ASC, s.`name` ASC"
         )->fetchAll() ?: [];
 
+        $filteredSubs = [];
         foreach ($subs as &$sub) {
-            $usage = (int) $sub['profiles_count'] + (int) $sub['requirements_count'];
+            $usage = (int) $sub['profiles_count']
+                + (int) $sub['profile_subcategories_count']
+                + (int) $sub['requirements_count']
+                + (int) $sub['requirement_subcategories_count']
+                + (int) $sub['portfolio_items_count'];
             $sub['usage_count'] = $usage;
             $sub['can_delete'] = $usage === 0;
+            $sub['can_move'] = $usage === 0;
+
+            if ($catFilter > 0 && (int) $sub['category_id'] !== $catFilter) {
+                continue;
+            }
+            if ($search !== '') {
+                $hay = mb_strtolower((string) $sub['name'] . ' ' . (string) $sub['slug'] . ' ' . (string) $sub['category_name'], 'UTF-8');
+                if (!str_contains($hay, $search)) {
+                    continue;
+                }
+            }
+            if ($statusFilter === 'active' && (int) $sub['is_active'] !== 1) {
+                continue;
+            }
+            if ($statusFilter === 'inactive' && (int) $sub['is_active'] !== 0) {
+                continue;
+            }
+            $filteredSubs[] = $sub;
         }
         unset($sub);
 
-        return ['categories' => $cats, 'subcategories' => $subs];
+        return ['categories' => $filteredCats, 'subcategories' => $filteredSubs];
     }
 
     public function createCategory(
@@ -311,6 +383,13 @@ final class AdminTaxonomyLocationService
             throw new RuntimeException('Invalid parent category.');
         }
 
+        if ((int) $existing['category_id'] !== $categoryId) {
+            $moveRefs = $this->subcategoryReferenceCounts($subId);
+            if (array_sum($moveRefs) > 0) {
+                throw new RuntimeException('Cannot move this subcategory to another parent category while it is linked to existing profiles, requirements, or portfolio items.');
+            }
+        }
+
         $slug = $this->resolveSlug($slugInput, $clean);
         $this->assertUniqueSubcategory($categoryId, $clean, $slug, $subId);
 
@@ -417,16 +496,27 @@ final class AdminTaxonomyLocationService
             'subcategories' => 'subcategories',
             'profiles' => 'profiles',
             'profile_categories' => 'profile categories',
+            'profile_subcategories' => 'profile subcategories',
             'portfolio_items' => 'portfolio items',
             'requirements' => 'requirements',
+            'requirement_categories' => 'requirement categories',
             'ranking_allocations' => 'ranking allocations',
             'ranking_history' => 'ranking history records',
         ];
         $counts = [];
         foreach ($tables as $table => $label) {
+            if (!$this->tableExists($table)) {
+                $counts[$label] = 0;
+                continue;
+            }
             $stmt = $this->pdo->prepare("SELECT COUNT(*) FROM `{$table}` WHERE `category_id` = :cid");
             $stmt->execute([':cid' => $categoryId]);
             $counts[$label] = (int) $stmt->fetchColumn();
+        }
+        if ($this->tableExists('custom_service_requests')) {
+            $stmtCsr = $this->pdo->prepare("SELECT COUNT(*) FROM `custom_service_requests` WHERE `parent_category_id` = :cid AND `status` = 'pending'");
+            $stmtCsr->execute([':cid' => $categoryId]);
+            $counts['pending custom requests'] = (int) $stmtCsr->fetchColumn();
         }
         return $counts;
     }
@@ -441,11 +531,47 @@ final class AdminTaxonomyLocationService
         $stmtP->execute([':sid' => $subId]);
         $counts['profiles'] = (int) $stmtP->fetchColumn();
 
+        if ($this->tableExists('profile_subcategories')) {
+            $stmtPs = $this->pdo->prepare("SELECT COUNT(*) FROM `profile_subcategories` WHERE `subcategory_id` = :sid");
+            $stmtPs->execute([':sid' => $subId]);
+            $counts['profile services'] = (int) $stmtPs->fetchColumn();
+        }
+
         $stmtR = $this->pdo->prepare("SELECT COUNT(*) FROM `requirements` WHERE `subcategory_id` = :sid");
         $stmtR->execute([':sid' => $subId]);
         $counts['requirements'] = (int) $stmtR->fetchColumn();
 
+        if ($this->tableExists('requirement_subcategories')) {
+            $stmtRs = $this->pdo->prepare("SELECT COUNT(*) FROM `requirement_subcategories` WHERE `subcategory_id` = :sid");
+            $stmtRs->execute([':sid' => $subId]);
+            $counts['requirement services'] = (int) $stmtRs->fetchColumn();
+        }
+
+        if ($this->columnExists('portfolio_items', 'subcategory_id')) {
+            $stmtPi = $this->pdo->prepare("SELECT COUNT(*) FROM `portfolio_items` WHERE `subcategory_id` = :sid");
+            $stmtPi->execute([':sid' => $subId]);
+            $counts['portfolio items'] = (int) $stmtPi->fetchColumn();
+        }
+
         return $counts;
+    }
+
+    private function tableExists(string $table): bool
+    {
+        $stmt = $this->pdo->prepare(
+            "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :t"
+        );
+        $stmt->execute([':t' => $table]);
+        return (int) $stmt->fetchColumn() > 0;
+    }
+
+    private function columnExists(string $table, string $column): bool
+    {
+        $stmt = $this->pdo->prepare(
+            "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :t AND COLUMN_NAME = :c"
+        );
+        $stmt->execute([':t' => $table, ':c' => $column]);
+        return (int) $stmt->fetchColumn() > 0;
     }
 
     private function resolveSlug(?string $slugInput, string $fallbackName): string

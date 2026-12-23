@@ -15,6 +15,7 @@ use App\Controllers\AuthController;
 use App\Controllers\BrandRequirementController;
 use App\Controllers\ConversationController;
 use App\Controllers\CreatorRankingController;
+use App\Controllers\CustomServiceRequestController;
 use App\Controllers\DashboardController;
 use App\Controllers\FollowerController;
 use App\Controllers\HomeController;
@@ -222,6 +223,9 @@ $router->get('/admin/engagement', [AdminPhase8Controller::class, 'engagement'], 
 $router->get('/admin/users', [AdminPeopleController::class, 'users'], [AdminOnlyMiddleware::class, $adminPerm('users.view')]);
 $router->get('/admin/users/{id}', [AdminPeopleController::class, 'userDetail'], [AdminOnlyMiddleware::class, $adminPerm('users.view')]);
 $router->post('/admin/users/{id}/status', [AdminPeopleController::class, 'updateUserStatus'], [AdminOnlyMiddleware::class, $adminPerm('users.suspend'), CsrfMiddleware::class]);
+$router->post('/admin/users/{id}/links/store', [AdminPeopleController::class, 'storeUserLink'], [AdminOnlyMiddleware::class, $adminPerm('users.edit'), CsrfMiddleware::class]);
+$router->post('/admin/users/{id}/links/{linkId}/update', [AdminPeopleController::class, 'updateUserLink'], [AdminOnlyMiddleware::class, $adminPerm('users.edit'), CsrfMiddleware::class]);
+$router->post('/admin/users/{id}/links/{linkId}/delete', [AdminPeopleController::class, 'deleteUserLink'], [AdminOnlyMiddleware::class, $adminPerm('users.edit'), CsrfMiddleware::class]);
 $router->get('/admin/brands', [AdminPeopleController::class, 'brands'], [AdminOnlyMiddleware::class, $adminPerm('brands.view')]);
 $router->get('/admin/creators', [AdminPeopleController::class, 'creators'], [AdminOnlyMiddleware::class, $adminPerm('creators.view')]);
 $router->get('/admin/admins', [AdminPeopleController::class, 'admins'], [AdminOnlyMiddleware::class, $adminPerm('admins.view')]);
@@ -238,6 +242,13 @@ $router->get('/admin/followers', [AdminOversightController::class, 'followers'],
 $router->get('/admin/notifications', [AdminOversightController::class, 'notifications'], [AdminOnlyMiddleware::class, $adminPerm('notifications.view')]);
 
 $router->get('/admin/categories', [AdminSystemController::class, 'categories'], [AdminOnlyMiddleware::class, $adminPerm('categories.view')]);
+$router->get('/admin/subcategories', [AdminSystemController::class, 'categories'], [AdminOnlyMiddleware::class, $adminPerm('categories.view')]);
+$router->get('/admin/custom-services', [AdminSystemController::class, 'customServices'], [AdminOnlyMiddleware::class, $adminPerm('categories.view')]);
+$router->post('/admin/custom-services/{id}/approve', [AdminSystemController::class, 'approveCustomService'], [AdminOnlyMiddleware::class, $adminPerm('categories.manage'), CsrfMiddleware::class]);
+$router->post('/admin/custom-services/{id}/reject', [AdminSystemController::class, 'rejectCustomService'], [AdminOnlyMiddleware::class, $adminPerm('categories.manage'), CsrfMiddleware::class]);
+$router->get('/admin/portfolio-config', [AdminSystemController::class, 'portfolioConfigs'], [AdminOnlyMiddleware::class, $adminPerm('categories.view')]);
+$router->post('/admin/portfolio-config/{id}/save', [AdminSystemController::class, 'savePortfolioConfig'], [AdminOnlyMiddleware::class, $adminPerm('categories.manage'), CsrfMiddleware::class]);
+$router->post('/services/custom-requests/store', [CustomServiceRequestController::class, 'store'], [AuthMiddleware::class, CsrfMiddleware::class]);
 $router->post('/admin/categories/store', [AdminSystemController::class, 'storeCategory'], [AdminOnlyMiddleware::class, $adminPerm('categories.manage'), CsrfMiddleware::class]);
 $router->post('/admin/categories/{id}/update', [AdminSystemController::class, 'updateCategory'], [AdminOnlyMiddleware::class, $adminPerm('categories.manage'), CsrfMiddleware::class]);
 $router->post('/admin/categories/{id}/toggle', [AdminSystemController::class, 'toggleCategory'], [AdminOnlyMiddleware::class, $adminPerm('categories.manage'), CsrfMiddleware::class]);

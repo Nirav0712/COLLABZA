@@ -105,6 +105,8 @@ final class PublicProfileController
         $reviewsData = (new ReviewModel($pdo))->publicForUser($ownerId, $revPage, 6);
 
         $additionalCategories = $profileModel->getAdditionalCategories($ownerId);
+        $serviceTree = $profileModel->getMultiServiceTree($ownerId, $profile);
+        $portfolioConfigsMap = (new \App\Services\PortfolioConfigService($pdo))->activeConfigsMap();
         $portfolioItems = $perm['can_view_portfolio']
             ? (new PortfolioModel($pdo))->listPublishedForPublic($ownerId)
             : [];
@@ -143,6 +145,8 @@ final class PublicProfileController
             'profile' => $safeProfile,
             'expectedRole' => $expectedRole,
             'additionalCategories' => $additionalCategories,
+            'serviceTree' => $serviceTree,
+            'portfolioConfigsMap' => $portfolioConfigsMap,
             'portfolioItems' => $portfolioItems,
             'socialLinks' => $socialLinks,
             'perm' => $perm,

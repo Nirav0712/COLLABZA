@@ -140,8 +140,29 @@ final class ProfileModel
             $params[':q5'] = $like;
         }
         if (!empty($filters['category'])) {
-            $sql .= " AND c.`slug` = :cat";
-            $params[':cat'] = $filters['category'];
+            $sql .= " AND ((c.`slug` = :cat1 AND c.`is_active` = 1)
+                       OR EXISTS (
+                           SELECT 1
+                           FROM `profile_categories` pc
+                           JOIN `categories` ac ON ac.`id` = pc.`category_id` AND ac.`is_active` = 1
+                           WHERE pc.`user_id` = p.`user_id` AND ac.`slug` = :cat2
+                       ))";
+            $params[':cat1'] = $filters['category'];
+            $params[':cat2'] = $filters['category'];
+        }
+        if (!empty($filters['subcategory'])) {
+            $hasPs = $this->hasProfileSubcategoriesTable();
+            if ($hasPs) {
+                $sql .= " AND (
+                           EXISTS (SELECT 1 FROM `subcategories` sc0 JOIN `categories` c0 ON c0.`id` = sc0.`category_id` AND c0.`is_active` = 1 WHERE sc0.`id` = p.`subcategory_id` AND sc0.`is_active` = 1 AND sc0.`slug` = :sub1)
+                           OR EXISTS (SELECT 1 FROM `profile_subcategories` ps JOIN `subcategories` sc ON sc.`id` = ps.`subcategory_id` AND sc.`is_active` = 1 JOIN `categories` pc2 ON pc2.`id` = sc.`category_id` AND pc2.`is_active` = 1 WHERE ps.`user_id` = p.`user_id` AND sc.`slug` = :sub2)
+                       )";
+                $params[':sub1'] = $filters['subcategory'];
+                $params[':sub2'] = $filters['subcategory'];
+            } else {
+                $sql .= " AND EXISTS (SELECT 1 FROM `subcategories` sc0 WHERE sc0.`id` = p.`subcategory_id` AND sc0.`is_active` = 1 AND sc0.`slug` = :sub1)";
+                $params[':sub1'] = $filters['subcategory'];
+            }
         }
         if (!empty($filters['city'])) {
             $sql .= " AND (ci.`name` LIKE :city1 OR lo.`name` LIKE :city2)";
@@ -157,7 +178,214 @@ final class ProfileModel
         $sql .= " ORDER BY p.`is_verified` DESC, p.`is_featured` DESC, p.`created_at` DESC LIMIT " . max(1, min(100, $limit));
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute($params);
-        return $stmt->fetchAll();
+        $rows = $stmt->fetchAll();
+
+        if ($rows !== []) {
+            $userIds = array_map(static fn (array $r): int => (int) $r['user_id'], $rows);
+            $extraMap = $this->batchAdditionalCategories($userIds);
+            $subCountMap = $this->batchSubcategoryCounts($userIds);
+            foreach ($rows as &$row) {
+                $uid = (int) $row['user_id'];
+                $row['extra_categories'] = $extraMap[$uid] ?? [];
+                $row['selected_subcategories_count'] = $subCountMap[$uid] ?? 0;
+            }
+            unset($row);
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @return array<int, int>
+     */
+    public function getSelectedCategoryIds(int $userId, ?array $profile = null): array
+    {
+        $prof = $profile ?? $this->findByUserId($userId);
+        $ids = [];
+        if (!empty($prof['category_id'])) {
+            $ids[] = (int) $prof['category_id'];
+        }
+        foreach ($this->getAdditionalCategoryIds($userId) as $cid) {
+            if (!in_array($cid, $ids, true)) {
+                $ids[] = $cid;
+            }
+        }
+        return $ids;
+    }
+
+    /**
+     * @return array<int, int>
+     */
+    public function getSelectedSubcategoryIds(int $userId, ?array $profile = null): array
+    {
+        $ids = [];
+        if ($this->hasProfileSubcategoriesTable()) {
+            $stmt = $this->pdo->prepare(
+                "SELECT ps.`subcategory_id`
+                 FROM `profile_subcategories` ps
+                 INNER JOIN `subcategories` sc ON sc.`id` = ps.`subcategory_id` AND sc.`is_active` = 1
+                 INNER JOIN `categories` c ON c.`id` = sc.`category_id` AND c.`is_active` = 1
+                 WHERE ps.`user_id` = :uid
+                 ORDER BY ps.`is_primary` DESC, c.`sort_order` ASC, sc.`sort_order` ASC"
+            );
+            $stmt->execute([':uid' => $userId]);
+            $ids = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+        }
+
+        $prof = $profile ?? $this->findByUserId($userId);
+        if (!empty($prof['subcategory_id'])) {
+            $pSub = (int) $prof['subcategory_id'];
+            if (!in_array($pSub, $ids, true)) {
+                array_unshift($ids, $pSub);
+            }
+        }
+        return $ids;
+    }
+
+    /**
+     * Returns grouped active categories and their selected subcategories for display on profiles.
+     *
+     * @return array<int, array{id: int, name: string, slug: string, is_primary: bool, subcategories: array<int, array<string, mixed>>}>
+     */
+    public function getMultiServiceTree(int $userId, ?array $profile = null): array
+    {
+        $prof = $profile ?? $this->findByUserId($userId);
+        $catIds = $this->getSelectedCategoryIds($userId, $prof);
+        if ($catIds === []) {
+            return [];
+        }
+
+        $placeholders = implode(',', array_fill(0, count($catIds), '?'));
+        $cStmt = $this->pdo->prepare(
+            "SELECT `id`, `name`, `slug`, `sort_order`
+             FROM `categories`
+             WHERE `id` IN ({$placeholders}) AND `is_active` = 1
+             ORDER BY `sort_order` ASC, `name` ASC"
+        );
+        $cStmt->execute($catIds);
+        $cats = $cStmt->fetchAll() ?: [];
+
+        $selectedSubs = $this->getSelectedSubcategoryIds($userId, $prof);
+        $subsByCat = [];
+        if ($selectedSubs !== []) {
+            $sPlace = implode(',', array_fill(0, count($selectedSubs), '?'));
+            $sStmt = $this->pdo->prepare(
+                "SELECT `id`, `category_id`, `name`, `slug`
+                 FROM `subcategories`
+                 WHERE `id` IN ({$sPlace}) AND `is_active` = 1
+                 ORDER BY `sort_order` ASC, `name` ASC"
+            );
+            $sStmt->execute($selectedSubs);
+            foreach ($sStmt->fetchAll() ?: [] as $sRow) {
+                $subsByCat[(int) $sRow['category_id']][] = $sRow;
+            }
+        }
+
+        $primaryId = (int) ($prof['category_id'] ?? 0);
+        $tree = [];
+        foreach ($cats as $c) {
+            $cid = (int) $c['id'];
+            $tree[] = [
+                'id' => $cid,
+                'name' => (string) $c['name'],
+                'slug' => (string) $c['slug'],
+                'is_primary' => $cid === $primaryId,
+                'subcategories' => $subsByCat[$cid] ?? [],
+            ];
+        }
+        return $tree;
+    }
+
+    /**
+     * @param array<int, int> $subToCatMap Map of subcategory_id => parent_category_id
+     */
+    public function syncSubcategories(int $userId, ?int $primarySubcategoryId, array $subToCatMap): void
+    {
+        if (!$this->hasProfileSubcategoriesTable()) {
+            return;
+        }
+        $this->pdo->prepare("DELETE FROM `profile_subcategories` WHERE `user_id` = :uid")->execute([':uid' => $userId]);
+        if ($subToCatMap === []) {
+            return;
+        }
+        $ins = $this->pdo->prepare(
+            "INSERT IGNORE INTO `profile_subcategories` (`user_id`, `category_id`, `subcategory_id`, `is_primary`)
+             VALUES (:uid, :cid, :sid, :prim)"
+        );
+        foreach ($subToCatMap as $sid => $cid) {
+            if ((int) $sid <= 0 || (int) $cid <= 0) {
+                continue;
+            }
+            $ins->execute([
+                ':uid' => $userId,
+                ':cid' => (int) $cid,
+                ':sid' => (int) $sid,
+                ':prim' => ((int) $sid === (int) $primarySubcategoryId) ? 1 : 0,
+            ]);
+        }
+    }
+
+    /**
+     * @param array<int, int> $userIds
+     * @return array<int, array<int, array{name: string, slug: string}>>
+     */
+    private function batchAdditionalCategories(array $userIds): array
+    {
+        $cleanIds = array_values(array_unique(array_filter($userIds, static fn (int $id): bool => $id > 0)));
+        if ($cleanIds === []) {
+            return [];
+        }
+        $ph = implode(',', array_fill(0, count($cleanIds), '?'));
+        $stmt = $this->pdo->prepare(
+            "SELECT pc.`user_id`, c.`name`, c.`slug`
+             FROM `profile_categories` pc
+             JOIN `categories` c ON c.`id` = pc.`category_id` AND c.`is_active` = 1
+             WHERE pc.`user_id` IN ({$ph})
+             ORDER BY c.`sort_order` ASC, c.`name` ASC"
+        );
+        $stmt->execute($cleanIds);
+        $out = [];
+        foreach ($stmt->fetchAll() ?: [] as $row) {
+            $out[(int) $row['user_id']][] = ['name' => (string) $row['name'], 'slug' => (string) $row['slug']];
+        }
+        return $out;
+    }
+
+    /**
+     * @param array<int, int> $userIds
+     * @return array<int, int>
+     */
+    private function batchSubcategoryCounts(array $userIds): array
+    {
+        if (!$this->hasProfileSubcategoriesTable()) {
+            return [];
+        }
+        $cleanIds = array_values(array_unique(array_filter($userIds, static fn (int $id): bool => $id > 0)));
+        if ($cleanIds === []) {
+            return [];
+        }
+        $ph = implode(',', array_fill(0, count($cleanIds), '?'));
+        $stmt = $this->pdo->prepare(
+            "SELECT ps.`user_id`, COUNT(*) AS `cnt`
+             FROM `profile_subcategories` ps
+             JOIN `subcategories` sc ON sc.`id` = ps.`subcategory_id` AND sc.`is_active` = 1
+             WHERE ps.`user_id` IN ({$ph})
+             GROUP BY ps.`user_id`"
+        );
+        $stmt->execute($cleanIds);
+        $out = [];
+        foreach ($stmt->fetchAll() ?: [] as $row) {
+            $out[(int) $row['user_id']] = (int) $row['cnt'];
+        }
+        return $out;
+    }
+
+    private function hasProfileSubcategoriesTable(): bool
+    {
+        $stmt = $this->pdo->query(
+            "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'profile_subcategories'"
+        );
+        return (int) $stmt->fetchColumn() > 0;
     }
 
     /**
@@ -388,6 +616,11 @@ final class ProfileModel
 
             if (array_key_exists('additional_categories', $input) && is_array($input['additional_categories'])) {
                 $this->syncAdditionalCategories($userId, (int) $input['category_id'], $input['additional_categories']);
+            }
+            if (array_key_exists('subcategory_map', $input) && is_array($input['subcategory_map'])) {
+                $this->syncSubcategories($userId, $subcategoryId, $input['subcategory_map']);
+            } elseif ($subcategoryId !== null) {
+                $this->syncSubcategories($userId, $subcategoryId, [$subcategoryId => (int) $input['category_id']]);
             }
         });
     }

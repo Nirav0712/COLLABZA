@@ -18,6 +18,7 @@ use App\Models\PortfolioModel;
 use App\Models\ProfileModel;
 use App\Models\SocialLinkModel;
 use App\Models\TaxonomyModel;
+use App\Services\CustomServiceRequestService;
 use App\Services\PrivacyFilterService;
 
 /**
@@ -185,6 +186,10 @@ final class ProfileController
             'user' => $user,
             'profile' => $profile,
             'additionalCategoryIds' => $profileModel->getAdditionalCategoryIds($userId),
+            'selectedCategoryIds' => $profileModel->getSelectedCategoryIds($userId, $profile),
+            'selectedSubcategoryIds' => $profileModel->getSelectedSubcategoryIds($userId, $profile),
+            'categoryTree' => $taxonomy->activeTree(),
+            'myCustomRequests' => (new CustomServiceRequestService($pdo))->listForUser($userId),
             'completion' => ProfileModel::calculateCompletion($profile, 'creator', $portfolioCount, $socialCount),
             'categories' => $taxonomy->activeCategories(),
             'subcategories' => $taxonomy->activeSubcategories(),
@@ -226,7 +231,7 @@ final class ProfileController
             'display_name' => 'required|min:2|max:150',
             'tagline' => 'max:191',
             'account_type' => 'required|in:influencer,designer,photographer,videographer,production_team,agency,other',
-            'category_id' => 'required|integer',
+            'category_id' => 'integer',
             'subcategory_id' => 'integer',
             'city_id' => 'required|integer',
             'locality_id' => 'integer',
@@ -252,24 +257,59 @@ final class ProfileController
 
         $taxonomy = new TaxonomyModel($pdo);
         $categoryId = (int) ($input['category_id'] ?? 0);
-        if ($categoryId > 0 && !$taxonomy->categoryExists($categoryId)) {
-            $validator->addError('category_id', 'Selected primary category is invalid.');
-        }
-
+        $subcategoryId = trim((string) ($input['subcategory_id'] ?? '')) !== '' ? (int) $input['subcategory_id'] : null;
         $additionalCategories = [];
-        if (isset($input['additional_categories']) && is_array($input['additional_categories'])) {
-            foreach ($input['additional_categories'] as $addId) {
-                $cid = (int) $addId;
-                if ($cid > 0 && $taxonomy->categoryExists($cid)) {
-                    $additionalCategories[] = $cid;
+        $subToCatMap = [];
+
+        if (isset($input['service_category_ids']) && is_array($input['service_category_ids'])) {
+            $rawCats = $input['service_category_ids'];
+            if ($categoryId > 0 && !in_array($categoryId, array_map('intval', $rawCats), true)) {
+                array_unshift($rawCats, $categoryId);
+            }
+            $rawSubs = isset($input['service_subcategory_ids']) && is_array($input['service_subcategory_ids'])
+                ? $input['service_subcategory_ids']
+                : [];
+            $sel = $taxonomy->validateMultiSelection($rawCats, $rawSubs);
+            if ($sel['category_ids'] === []) {
+                $validator->addError('category_id', 'Please select at least one professional category.');
+            }
+            if ($sel['invalid_subcategories'] !== []) {
+                $validator->addError('subcategory_id', 'One or more selected subcategories do not match a selected parent category.');
+            }
+            $categoryId = ($categoryId > 0 && in_array($categoryId, $sel['category_ids'], true))
+                ? $categoryId
+                : (int) ($sel['category_ids'][0] ?? 0);
+            $additionalCategories = array_values(array_filter(
+                $sel['category_ids'],
+                static fn (int $cid): bool => $cid !== $categoryId
+            ));
+            $subToCatMap = $sel['sub_to_cat'];
+            if ($subcategoryId === null || ($subToCatMap[$subcategoryId] ?? 0) !== $categoryId) {
+                $subcategoryId = null;
+                foreach ($subToCatMap as $sid => $pCid) {
+                    if ((int) $pCid === $categoryId) {
+                        $subcategoryId = (int) $sid;
+                        break;
+                    }
                 }
             }
-        }
-
-        $subcatRaw = trim((string) ($input['subcategory_id'] ?? ''));
-        $subcategoryId = $subcatRaw !== '' ? (int) $subcatRaw : null;
-        if ($subcategoryId !== null && $categoryId > 0 && !$taxonomy->subcategoryBelongsTo($subcategoryId, $categoryId)) {
-            $validator->addError('subcategory_id', 'Selected subcategory does not belong to the chosen primary category.');
+        } else {
+            if ($categoryId <= 0 || !$taxonomy->categoryExists($categoryId)) {
+                $validator->addError('category_id', 'Selected primary category is invalid.');
+            }
+            if (isset($input['additional_categories']) && is_array($input['additional_categories'])) {
+                foreach ($input['additional_categories'] as $addId) {
+                    $cid = (int) $addId;
+                    if ($cid > 0 && $taxonomy->categoryExists($cid) && !in_array($cid, $additionalCategories, true)) {
+                        $additionalCategories[] = $cid;
+                    }
+                }
+            }
+            if ($subcategoryId !== null && $categoryId > 0 && !$taxonomy->subcategoryBelongsTo($subcategoryId, $categoryId)) {
+                $validator->addError('subcategory_id', 'Selected subcategory does not belong to the chosen primary category.');
+            } elseif ($subcategoryId !== null && $categoryId > 0) {
+                $subToCatMap[$subcategoryId] = $categoryId;
+            }
         }
 
         $locationModel = new LocationModel($pdo);
@@ -327,6 +367,7 @@ final class ProfileController
             'category_id' => $categoryId,
             'subcategory_id' => $subcategoryId,
             'additional_categories' => $additionalCategories,
+            'subcategory_map' => $subToCatMap,
             'country_id' => $resolvedLoc['country_id'] ?? null,
             'state_id' => $resolvedLoc['state_id'] ?? null,
             'city_id' => $resolvedLoc['city_id'],

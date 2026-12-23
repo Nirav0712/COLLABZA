@@ -1,5 +1,11 @@
 <?php
 use App\Services\LinkValidatorService;
+use App\Services\PortfolioConfigService;
+
+$categoryConfigs = $categoryConfigs ?? [];
+$subcategories = $subcategories ?? [];
+$oldInput = \App\Core\Session::get('_old_input', []);
+$oldMeta = is_array($oldInput) && isset($oldInput['meta']) && is_array($oldInput['meta']) ? $oldInput['meta'] : [];
 ?>
 <div class="card">
     <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:20px;">
@@ -35,13 +41,34 @@ use App\Services\LinkValidatorService;
 
             <div class="form-group">
                 <label class="form-label" for="pfCategory">Marketplace Category</label>
-                <select id="pfCategory" name="category_id" class="form-control <?= isset($errors['category_id']) ? 'is-invalid' : '' ?>">
+                <select id="pfCategory" name="category_id" class="form-control <?= isset($errors['category_id']) ? 'is-invalid' : '' ?>" data-dependent-target="pfSubcategory" data-portfolio-cat-select>
                     <option value="">Optional category...</option>
                     <?php foreach ($categories as $cat): ?>
                         <option value="<?= (int) $cat['id'] ?>" <?= old('category_id') === (string) $cat['id'] ? 'selected' : '' ?>><?= e($cat['name']) ?></option>
                     <?php endforeach; ?>
                 </select>
                 <?= field_error($errors, 'category_id') ?>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="pfSubcategory">Specific Service / Subcategory</label>
+                <select id="pfSubcategory" name="subcategory_id" class="form-control <?= isset($errors['subcategory_id']) ? 'is-invalid' : '' ?>">
+                    <option value="">Optional subcategory...</option>
+                    <?php foreach ($subcategories as $sc): ?>
+                        <option value="<?= (int) $sc['id'] ?>" data-parent="<?= (int) $sc['category_id'] ?>" <?= old('subcategory_id') === (string) $sc['id'] ? 'selected' : '' ?>><?= e((string) $sc['name']) ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <?= field_error($errors, 'subcategory_id') ?>
+            </div>
+
+            <div class="form-group full" id="pfDynamicSchemaWrap" style="display:none;padding:14px;border:1px solid var(--border-light);border-radius:12px;background:var(--bg-page);"
+                 data-portfolio-schemas="<?= e((string) json_encode($categoryConfigs, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP)) ?>"
+                 data-portfolio-old-meta="<?= e((string) json_encode($oldMeta, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP)) ?>">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                    <strong id="pfDynamicSchemaTitle" style="font-size:0.95rem;">Category-Specific Portfolio Details</strong>
+                    <span class="pill pill-indigo" id="pfDynamicMediaHint" style="font-size:0.74rem;"></span>
+                </div>
+                <div id="pfDynamicFieldsGrid" class="form-grid"></div>
             </div>
 
             <div class="form-group">
@@ -134,6 +161,12 @@ use App\Services\LinkValidatorService;
                         <div class="portfolio-body">
                             <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
                                 <span class="pill pill-slate"><?= e($workLabel) ?></span>
+                                <?php if (!empty($item['category_name'])): ?>
+                                    <span class="pill pill-indigo"><?= e((string) $item['category_name']) ?></span>
+                                <?php endif; ?>
+                                <?php if (!empty($item['subcategory_name'])): ?>
+                                    <span class="pill pill-slate"><?= e((string) $item['subcategory_name']) ?></span>
+                                <?php endif; ?>
                                 <?php if ((int) ($item['is_featured'] ?? 0) === 1): ?>
                                     <span class="pill pill-amber">Featured</span>
                                 <?php endif; ?>
@@ -145,6 +178,21 @@ use App\Services\LinkValidatorService;
                             <h3 style="margin:0;font-size:1.05rem;"><?= e((string) $item['title']) ?></h3>
                             <?php if (!empty($item['description'])): ?>
                                 <p class="muted" style="font-size:0.88rem;margin:0;"><?= e((string) $item['description']) ?></p>
+                            <?php endif; ?>
+                            <?php $metaPairs = PortfolioConfigService::formatItemMetadata($item, $categoryConfigs); ?>
+                            <?php if ($metaPairs !== []): ?>
+                                <div style="display:flex;flex-direction:column;gap:4px;font-size:0.8rem;padding:8px 10px;border-radius:8px;background:var(--bg-page);border:1px solid var(--border-light);">
+                                    <?php foreach ($metaPairs as $mp): ?>
+                                        <div>
+                                            <span class="muted"><?= e($mp['label']) ?>:</span>
+                                            <?php if ($mp['is_url']): ?>
+                                                <a href="<?= e($mp['value']) ?>" target="_blank" rel="noopener noreferrer">Open Link</a>
+                                            <?php else: ?>
+                                                <strong><?= e($mp['value']) ?></strong>
+                                            <?php endif; ?>
+                                        </div>
+                                    <?php endforeach; ?>
+                                </div>
                             <?php endif; ?>
 
                             <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:4px;">

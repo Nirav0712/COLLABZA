@@ -18,6 +18,7 @@ use App\Models\PortfolioModel;
 use App\Models\ProfileModel;
 use App\Models\TaxonomyModel;
 use App\Services\LinkValidatorService;
+use App\Services\PortfolioConfigService;
 use App\Services\PrivacyFilterService;
 
 /**
@@ -35,7 +36,10 @@ final class PortfolioController
 
         $profile = (new ProfileModel($pdo))->findByUserId($userId) ?? [];
         $items = (new PortfolioModel($pdo))->listByOwner($userId);
-        $categories = (new TaxonomyModel($pdo))->activeCategories();
+        $taxonomy = new TaxonomyModel($pdo);
+        $categories = $taxonomy->activeCategories();
+        $subcategories = $taxonomy->activeSubcategories();
+        $categoryConfigs = (new PortfolioConfigService($pdo))->activeConfigsMap();
         $errors = Session::get('_form_errors', []);
         Session::forget('_form_errors');
 
@@ -47,6 +51,8 @@ final class PortfolioController
             'profile' => $profile,
             'items' => $items,
             'categories' => $categories,
+            'subcategories' => $subcategories,
+            'categoryConfigs' => $categoryConfigs,
             'workCategories' => PortfolioModel::WORK_CATEGORIES,
             'errors' => is_array($errors) ? $errors : [],
         ], 'layouts/dashboard');
@@ -84,6 +90,23 @@ final class PortfolioController
         $categoryId = !empty($input['category_id']) ? (int) $input['category_id'] : null;
         if ($categoryId !== null && !(new TaxonomyModel($pdo))->categoryExists($categoryId)) {
             $validator->addError('category_id', 'Selected category is invalid.');
+        }
+
+        $subcategoryId = !empty($input['subcategory_id']) ? (int) $input['subcategory_id'] : null;
+        if ($subcategoryId !== null) {
+            if ($categoryId === null || !(new TaxonomyModel($pdo))->subcategoryBelongsTo($subcategoryId, $categoryId)) {
+                $validator->addError('subcategory_id', 'Selected subcategory does not belong to the chosen category.');
+            }
+        }
+
+        $metaRes = (new PortfolioConfigService($pdo))->sanitizeItemMetadata(
+            $categoryId,
+            isset($input['meta']) && is_array($input['meta']) ? $input['meta'] : []
+        );
+        if (!$metaRes['ok']) {
+            foreach ($metaRes['errors'] as $mk => $mErr) {
+                $validator->addError($mk, $mErr);
+            }
         }
 
         $mediaType = (string) ($input['media_type'] ?? 'image');
@@ -146,11 +169,13 @@ final class PortfolioController
             'title' => $input['title'],
             'description' => $input['description'] ?? null,
             'category_id' => $categoryId,
+            'subcategory_id' => $subcategoryId,
             'work_category' => $input['work_category'],
             'media_type' => $mediaType,
             'image_path' => $imagePath,
             'video_url' => $videoUrl,
             'project_url' => $projectUrl,
+            'metadata' => $metaRes['metadata'] ?? [],
             'is_featured' => ($input['is_featured'] ?? '') === '1',
             'is_published' => ($input['is_published'] ?? '1') === '1' ? 1 : 0,
         ]);
@@ -237,6 +262,21 @@ final class PortfolioController
             }
         }
 
+        $catId = !empty($input['category_id']) ? (int) $input['category_id'] : null;
+        $subId = !empty($input['subcategory_id']) ? (int) $input['subcategory_id'] : null;
+        if ($subId !== null && ($catId === null || !(new TaxonomyModel($pdo))->subcategoryBelongsTo($subId, $catId))) {
+            $validator->addError('subcategory_id', 'Selected subcategory does not belong to the chosen category.');
+        }
+        $metaRes = (new PortfolioConfigService($pdo))->sanitizeItemMetadata(
+            $catId,
+            isset($input['meta']) && is_array($input['meta']) ? $input['meta'] : []
+        );
+        if (!$metaRes['ok']) {
+            foreach ($metaRes['errors'] as $mk => $mErr) {
+                $validator->addError($mk, $mErr);
+            }
+        }
+
         if ($validator->errors() !== []) {
             if ($newImagePath !== null) {
                 Uploader::deletePublicImage($newImagePath, $uploadsDir);
@@ -248,12 +288,14 @@ final class PortfolioController
         $model->updateOwned($itemId, $userId, $existing, [
             'title' => $input['title'],
             'description' => $input['description'] ?? null,
-            'category_id' => !empty($input['category_id']) ? (int) $input['category_id'] : null,
+            'category_id' => $catId,
+            'subcategory_id' => $subId,
             'work_category' => $input['work_category'],
             'media_type' => $mediaType,
             'image_path' => $newImagePath,
             'video_url' => $videoUrl,
             'project_url' => $projectUrl,
+            'metadata' => $metaRes['metadata'] ?? [],
             'is_featured' => ($input['is_featured'] ?? '') === '1',
             'is_published' => ($input['is_published'] ?? '') === '1',
         ]);

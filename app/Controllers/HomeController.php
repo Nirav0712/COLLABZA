@@ -206,6 +206,12 @@ final class HomeController
         foreach ($dbCreators as $row) {
             $name = (string) $row['display_name'];
             $initials = strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $name) ?: 'CZ', 0, 2));
+            $extraCats = is_array($row['extra_categories'] ?? null) ? $row['extra_categories'] : [];
+            $allSlugs = array_filter(array_merge([(string) ($row['category_slug'] ?? '')], array_column($extraCats, 'slug')));
+            $catLabel = (string) ($row['category_name'] ?? 'Creative Professional');
+            if ($extraCats !== []) {
+                $catLabel .= ' + ' . count($extraCats) . ' more';
+            }
             $creators[] = [
                 'initials' => $initials,
                 'name' => $name,
@@ -214,8 +220,8 @@ final class HomeController
                 'avatar_path' => $row['avatar_path'] ?? null,
                 'type' => (string) ($row['account_type'] ?? 'influencer'),
                 'typeLabel' => ucwords(str_replace('_', ' ', (string) ($row['account_type'] ?? 'Creator'))),
-                'category' => (string) ($row['category_slug'] ?? ''),
-                'categoryLabel' => (string) ($row['category_name'] ?? 'Creative Professional'),
+                'category' => implode(' ', array_unique($allSlugs)),
+                'categoryLabel' => $catLabel,
                 'locality' => (string) ($row['locality_name'] ?? ''),
                 'city' => (string) ($row['city_name'] ?? ''),
                 'state' => (string) ($row['state_name'] ?? ''),

@@ -24,7 +24,7 @@ final class TaxonomyModel
     public function activeCategories(): array
     {
         $stmt = $this->pdo->query(
-            "SELECT `id`, `name`, `slug`, `description`
+            "SELECT `id`, `name`, `slug`, `icon`, `description`
              FROM `categories`
              WHERE `is_active` = 1
              ORDER BY `sort_order` ASC, `name` ASC"
@@ -38,12 +38,92 @@ final class TaxonomyModel
     public function activeSubcategories(): array
     {
         $stmt = $this->pdo->query(
-            "SELECT `id`, `category_id`, `name`, `slug`
-             FROM `subcategories`
-             WHERE `is_active` = 1
-             ORDER BY `sort_order` ASC, `name` ASC"
+            "SELECT s.`id`, s.`category_id`, s.`name`, s.`slug`
+             FROM `subcategories` s
+             INNER JOIN `categories` c ON c.`id` = s.`category_id` AND c.`is_active` = 1
+             WHERE s.`is_active` = 1
+             ORDER BY c.`sort_order` ASC, s.`sort_order` ASC, s.`name` ASC"
         );
         return $stmt->fetchAll();
+    }
+
+    /**
+     * Returns active categories with nested `subcategories` array for multi-service accordions.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function activeTree(): array
+    {
+        $cats = $this->activeCategories();
+        $subs = $this->activeSubcategories();
+        $byCat = [];
+        foreach ($subs as $s) {
+            $byCat[(int) $s['category_id']][] = $s;
+        }
+        foreach ($cats as &$c) {
+            $c['subcategories'] = $byCat[(int) $c['id']] ?? [];
+        }
+        unset($c);
+        return $cats;
+    }
+
+    /**
+     * Validates an array of category_ids / subcategory_ids against active DB hierarchy.
+     * Returns normalized ['category_ids' => int[], 'subcategory_ids' => int[], 'sub_to_cat' => array<int,int>, 'invalid_subcategories' => int[]].
+     *
+     * @param array<int, mixed> $categoryIds
+     * @param array<int, mixed> $subcategoryIds
+     * @return array<string, mixed>
+     */
+    public function validateMultiSelection(array $categoryIds, array $subcategoryIds): array
+    {
+        $activeCats = [];
+        foreach ($this->activeCategories() as $c) {
+            $activeCats[(int) $c['id']] = true;
+        }
+
+        $cleanCatIds = [];
+        foreach ($categoryIds as $rawId) {
+            $cid = (int) $rawId;
+            if ($cid > 0 && isset($activeCats[$cid]) && !in_array($cid, $cleanCatIds, true)) {
+                $cleanCatIds[] = $cid;
+            }
+        }
+
+        $activeSubs = [];
+        foreach ($this->activeSubcategories() as $s) {
+            $activeSubs[(int) $s['id']] = (int) $s['category_id'];
+        }
+
+        $cleanSubIds = [];
+        $subToCat = [];
+        $invalidSubs = [];
+        foreach ($subcategoryIds as $rawSid) {
+            $sid = (int) $rawSid;
+            if ($sid <= 0) {
+                continue;
+            }
+            if (!isset($activeSubs[$sid])) {
+                $invalidSubs[] = $sid;
+                continue;
+            }
+            $parentCid = $activeSubs[$sid];
+            if (!in_array($parentCid, $cleanCatIds, true)) {
+                $invalidSubs[] = $sid;
+                continue;
+            }
+            if (!in_array($sid, $cleanSubIds, true)) {
+                $cleanSubIds[] = $sid;
+                $subToCat[$sid] = $parentCid;
+            }
+        }
+
+        return [
+            'category_ids' => $cleanCatIds,
+            'subcategory_ids' => $cleanSubIds,
+            'sub_to_cat' => $subToCat,
+            'invalid_subcategories' => $invalidSubs,
+        ];
     }
 
     public function categoryExists(int $categoryId): bool

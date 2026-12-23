@@ -36,9 +36,10 @@ final class PortfolioModel
     public function listByOwner(int $userId, int $limit = 60): array
     {
         $stmt = $this->pdo->prepare(
-            "SELECT pi.*, c.`name` AS `category_name`
+            "SELECT pi.*, c.`name` AS `category_name`, sc.`name` AS `subcategory_name`
              FROM `portfolio_items` pi
              LEFT JOIN `categories` c ON pi.`category_id` = c.`id`
+             LEFT JOIN `subcategories` sc ON pi.`subcategory_id` = sc.`id`
              WHERE pi.`user_id` = :uid
              ORDER BY pi.`is_featured` DESC, pi.`sort_order` ASC, pi.`created_at` DESC
              LIMIT " . max(1, min(100, $limit))
@@ -53,9 +54,10 @@ final class PortfolioModel
     public function listPublishedForPublic(int $userId, int $limit = 24): array
     {
         $stmt = $this->pdo->prepare(
-            "SELECT pi.*, c.`name` AS `category_name`
+            "SELECT pi.*, c.`name` AS `category_name`, sc.`name` AS `subcategory_name`
              FROM `portfolio_items` pi
              LEFT JOIN `categories` c ON pi.`category_id` = c.`id`
+             LEFT JOIN `subcategories` sc ON pi.`subcategory_id` = sc.`id`
              WHERE pi.`user_id` = :uid AND pi.`is_published` = 1
              ORDER BY pi.`is_featured` DESC, pi.`sort_order` ASC, pi.`created_at` DESC
              LIMIT " . max(1, min(60, $limit))
@@ -97,22 +99,30 @@ final class PortfolioModel
 
         $stmt = $this->pdo->prepare(
             "INSERT INTO `portfolio_items`
-             (`user_id`, `title`, `description`, `category_id`, `work_category`, `media_type`,
-              `image_path`, `video_url`, `project_url`, `sort_order`, `is_featured`, `is_published`)
+             (`user_id`, `title`, `description`, `category_id`, `subcategory_id`, `work_category`, `media_type`,
+              `image_path`, `video_url`, `project_url`, `metadata_json`, `sort_order`, `is_featured`, `is_published`)
              VALUES
-             (:user_id, :title, :description, :category_id, :work_category, :media_type,
-              :image_path, :video_url, :project_url, :sort_order, :is_featured, :is_published)"
+             (:user_id, :title, :description, :category_id, :subcategory_id, :work_category, :media_type,
+              :image_path, :video_url, :project_url, :metadata_json, :sort_order, :is_featured, :is_published)"
         );
+        $metaJson = null;
+        if (!empty($data['metadata']) && is_array($data['metadata'])) {
+            $metaJson = json_encode($data['metadata'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        } elseif (!empty($data['metadata_json'])) {
+            $metaJson = (string) $data['metadata_json'];
+        }
         $stmt->execute([
             ':user_id' => $ownerUserId,
             ':title' => Sanitizer::cleanString((string) $data['title']),
             ':description' => !empty($data['description']) ? Sanitizer::cleanString((string) $data['description']) : null,
             ':category_id' => !empty($data['category_id']) ? (int) $data['category_id'] : null,
+            ':subcategory_id' => !empty($data['subcategory_id']) ? (int) $data['subcategory_id'] : null,
             ':work_category' => $data['work_category'] ?? 'other',
             ':media_type' => $data['media_type'] ?? 'image',
             ':image_path' => $data['image_path'] ?? null,
             ':video_url' => $data['video_url'] ?? null,
             ':project_url' => $data['project_url'] ?? null,
+            ':metadata_json' => $metaJson,
             ':sort_order' => isset($data['sort_order']) ? (int) $data['sort_order'] : $nextOrder,
             ':is_featured' => !empty($data['is_featured']) ? 1 : 0,
             ':is_published' => isset($data['is_published']) ? ((int) $data['is_published'] ? 1 : 0) : 1,
@@ -131,17 +141,25 @@ final class PortfolioModel
              SET `title` = :title,
                  `description` = :description,
                  `category_id` = :category_id,
+                 `subcategory_id` = :subcategory_id,
                  `work_category` = :work_category,
                  `media_type` = :media_type,
                  `image_path` = :image_path,
                  `video_url` = :video_url,
                  `project_url` = :project_url,
+                 `metadata_json` = :metadata_json,
                  `sort_order` = :sort_order,
                  `is_featured` = :is_featured,
                  `is_published` = :is_published,
                  `updated_at` = NOW()
              WHERE `id` = :id AND `user_id` = :uid"
         );
+        $metaJson = $existing['metadata_json'] ?? null;
+        if (array_key_exists('metadata', $data)) {
+            $metaJson = is_array($data['metadata']) && $data['metadata'] !== []
+                ? json_encode($data['metadata'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
+                : null;
+        }
         $stmt->execute([
             ':title' => Sanitizer::cleanString((string) $data['title']),
             ':description' => array_key_exists('description', $data)
@@ -150,11 +168,15 @@ final class PortfolioModel
             ':category_id' => array_key_exists('category_id', $data)
                 ? (!empty($data['category_id']) ? (int) $data['category_id'] : null)
                 : ($existing['category_id'] ?? null),
+            ':subcategory_id' => array_key_exists('subcategory_id', $data)
+                ? (!empty($data['subcategory_id']) ? (int) $data['subcategory_id'] : null)
+                : ($existing['subcategory_id'] ?? null),
             ':work_category' => $data['work_category'] ?? ($existing['work_category'] ?? 'other'),
             ':media_type' => $data['media_type'] ?? ($existing['media_type'] ?? 'image'),
             ':image_path' => !empty($data['image_path']) ? (string) $data['image_path'] : ($existing['image_path'] ?? null),
             ':video_url' => array_key_exists('video_url', $data) ? $data['video_url'] : ($existing['video_url'] ?? null),
             ':project_url' => array_key_exists('project_url', $data) ? $data['project_url'] : ($existing['project_url'] ?? null),
+            ':metadata_json' => $metaJson,
             ':sort_order' => isset($data['sort_order']) ? (int) $data['sort_order'] : (int) ($existing['sort_order'] ?? 0),
             ':is_featured' => !empty($data['is_featured']) ? 1 : 0,
             ':is_published' => !empty($data['is_published']) ? 1 : 0,

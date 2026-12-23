@@ -25,25 +25,33 @@ $val = static function (string $key, string $default = '') use ($requirement): s
                 <?= field_error($errors, 'title') ?>
             </div>
 
-            <div class="form-group">
-                <label class="form-label" for="reqCat">Primary Category <span class="req">*</span></label>
-                <select id="reqCat" name="category_id" class="form-control <?= isset($errors['category_id']) ? 'is-invalid' : '' ?>" data-dependent-target="reqSubcat" required>
-                    <option value="">Select Category</option>
-                    <?php foreach ($categories as $cat): ?>
-                        <option value="<?= (int) $cat['id'] ?>" <?= $val('category_id') === (string) $cat['id'] ? 'selected' : '' ?>><?= e((string) $cat['name']) ?></option>
-                    <?php endforeach; ?>
-                </select>
-                <?= field_error($errors, 'category_id') ?>
-            </div>
-
-            <div class="form-group">
-                <label class="form-label" for="reqSubcat">Subcategory</label>
-                <select id="reqSubcat" name="subcategory_id" class="form-control">
-                    <option value="">All Specialties</option>
-                    <?php foreach ($subcategories as $sc): ?>
-                        <option value="<?= (int) $sc['id'] ?>" data-parent="<?= (int) $sc['category_id'] ?>" <?= $val('subcategory_id') === (string) $sc['id'] ? 'selected' : '' ?>><?= e((string) $sc['name']) ?></option>
-                    <?php endforeach; ?>
-                </select>
+            <?php
+            $oldInput = \App\Core\Session::get('_old_input', []);
+            $msTree = $categoryTree ?? [];
+            $msSelectedCatIds = is_array($oldInput) && isset($oldInput['service_category_ids']) && is_array($oldInput['service_category_ids'])
+                ? $oldInput['service_category_ids']
+                : ($selectedCategoryIds ?? (!empty($requirement['category_id']) ? [(int) $requirement['category_id']] : []));
+            $msSelectedSubIds = is_array($oldInput) && isset($oldInput['service_subcategory_ids']) && is_array($oldInput['service_subcategory_ids'])
+                ? $oldInput['service_subcategory_ids']
+                : ($selectedSubcategoryIds ?? (!empty($requirement['subcategory_id']) ? [(int) $requirement['subcategory_id']] : []));
+            $msWidgetId = 'reqMultiServices';
+            $msTitle = 'Required Categories & Services';
+            $msSubtitle = 'Select one or more campaign categories and specific services needed. Matching distributes leads to eligible creators offering those services.';
+            $msError = (string) ($errors['category_id'] ?? ($errors['subcategory_id'] ?? ''));
+            ?>
+            <div class="form-group full">
+                <?php if ($msTree !== []): ?>
+                    <?php require dirname(__DIR__) . '/partials/multi_service_selector.php'; ?>
+                <?php else: ?>
+                    <label class="form-label" for="reqCat">Primary Category <span class="req">*</span></label>
+                    <select id="reqCat" name="category_id" class="form-control <?= isset($errors['category_id']) ? 'is-invalid' : '' ?>" required>
+                        <option value="">Select Category</option>
+                        <?php foreach ($categories as $cat): ?>
+                            <option value="<?= (int) $cat['id'] ?>" <?= $val('category_id') === (string) $cat['id'] ? 'selected' : '' ?>><?= e((string) $cat['name']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                    <?= field_error($errors, 'category_id') ?>
+                <?php endif; ?>
             </div>
 
             <div class="form-group">
@@ -160,3 +168,12 @@ $val = static function (string $key, string $default = '') use ($requirement): s
         </div>
     </form>
 </div>
+
+<?php
+if (!empty($categories) && !$isEdit) {
+    $csrCategories = $categories;
+    $csrReturnTo = '/brand/requirements/create';
+    $csrMyRequests = $myCustomRequests ?? [];
+    require dirname(__DIR__) . '/partials/custom_service_request_box.php';
+}
+?>

@@ -1235,7 +1235,8 @@ DROP TABLE IF EXISTS `social_links`;
 CREATE TABLE `social_links` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
   `user_id` bigint(20) unsigned NOT NULL,
-  `platform` enum('instagram','facebook','youtube','behance','dribbble','linkedin','website','google_drive','whatsapp','custom') NOT NULL DEFAULT 'custom',
+  `platform` varchar(64) NOT NULL DEFAULT 'custom',
+  `custom_icon` varchar(64) DEFAULT NULL,
   `title` varchar(120) DEFAULT NULL,
   `url` varchar(500) NOT NULL,
   `sort_order` int(11) NOT NULL DEFAULT 0,

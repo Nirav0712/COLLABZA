@@ -42,7 +42,13 @@ final class RequirementModel
         );
         $stmt->execute([':id' => $id]);
         $row = $stmt->fetch();
-        return $row ?: null;
+        if (!$row) {
+            return null;
+        }
+        $row['service_groups'] = $this->getServicesTree($id, $row);
+        $row['selected_category_ids'] = $this->getSelectedCategoryIds($id, $row);
+        $row['selected_subcategory_ids'] = $this->getSelectedSubcategoryIds($id, $row);
+        return $row;
     }
 
     /**
@@ -112,7 +118,148 @@ final class RequirementModel
             ':pub' => !empty($data['published_at']) ? (string) $data['published_at'] : date('Y-m-d H:i:s'),
         ]);
 
-        return (int) $this->pdo->lastInsertId();
+        $reqId = (int) $this->pdo->lastInsertId();
+        $catIds = !empty($data['category_ids']) && is_array($data['category_ids'])
+            ? array_map('intval', $data['category_ids'])
+            : [(int) $data['category_id']];
+        $subMap = !empty($data['subcategory_map']) && is_array($data['subcategory_map'])
+            ? $data['subcategory_map']
+            : (!empty($data['subcategory_id']) ? [(int) $data['subcategory_id'] => (int) $data['category_id']] : []);
+        $this->syncServices($reqId, (int) $data['category_id'], $catIds, $subMap);
+        return $reqId;
+    }
+
+    /**
+     * @param array<int, int> $catIds
+     * @param array<int, int> $subToCatMap Map of subcategory_id => parent_category_id
+     */
+    public function syncServices(int $requirementId, int $primaryCatId, array $catIds, array $subToCatMap): void
+    {
+        if ($this->tableExists('requirement_categories')) {
+            $this->pdo->prepare("DELETE FROM `requirement_categories` WHERE `requirement_id` = :rid")->execute([':rid' => $requirementId]);
+            $cleanCats = array_values(array_unique(array_filter(
+                array_merge([$primaryCatId], array_map('intval', $catIds)),
+                static fn (int $cid): bool => $cid > 0
+            )));
+            $insC = $this->pdo->prepare(
+                "INSERT IGNORE INTO `requirement_categories` (`requirement_id`, `category_id`, `is_primary`) VALUES (:rid, :cid, :prim)"
+            );
+            foreach ($cleanCats as $cid) {
+                $insC->execute([':rid' => $requirementId, ':cid' => $cid, ':prim' => $cid === $primaryCatId ? 1 : 0]);
+            }
+        }
+
+        if ($this->tableExists('requirement_subcategories')) {
+            $this->pdo->prepare("DELETE FROM `requirement_subcategories` WHERE `requirement_id` = :rid")->execute([':rid' => $requirementId]);
+            if ($subToCatMap !== []) {
+                $insS = $this->pdo->prepare(
+                    "INSERT IGNORE INTO `requirement_subcategories` (`requirement_id`, `category_id`, `subcategory_id`) VALUES (:rid, :cid, :sid)"
+                );
+                foreach ($subToCatMap as $sid => $cid) {
+                    if ((int) $sid > 0 && (int) $cid > 0) {
+                        $insS->execute([':rid' => $requirementId, ':cid' => (int) $cid, ':sid' => (int) $sid]);
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * @return array<int, int>
+     */
+    public function getSelectedCategoryIds(int $requirementId, ?array $req = null): array
+    {
+        $ids = [];
+        if ($this->tableExists('requirement_categories')) {
+            $stmt = $this->pdo->prepare(
+                "SELECT `category_id` FROM `requirement_categories` WHERE `requirement_id` = :rid ORDER BY `is_primary` DESC, `id` ASC"
+            );
+            $stmt->execute([':rid' => $requirementId]);
+            $ids = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+        }
+        $row = $req ?? [];
+        if (!empty($row['category_id'])) {
+            $cid = (int) $row['category_id'];
+            if (!in_array($cid, $ids, true)) {
+                array_unshift($ids, $cid);
+            }
+        }
+        return $ids;
+    }
+
+    /**
+     * @return array<int, int>
+     */
+    public function getSelectedSubcategoryIds(int $requirementId, ?array $req = null): array
+    {
+        $ids = [];
+        if ($this->tableExists('requirement_subcategories')) {
+            $stmt = $this->pdo->prepare(
+                "SELECT `subcategory_id` FROM `requirement_subcategories` WHERE `requirement_id` = :rid ORDER BY `id` ASC"
+            );
+            $stmt->execute([':rid' => $requirementId]);
+            $ids = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+        }
+        $row = $req ?? [];
+        if (!empty($row['subcategory_id'])) {
+            $sid = (int) $row['subcategory_id'];
+            if (!in_array($sid, $ids, true)) {
+                array_unshift($ids, $sid);
+            }
+        }
+        return $ids;
+    }
+
+    /**
+     * @return array<int, array{id: int, name: string, is_primary: bool, subcategories: array<int, array<string, mixed>>}>
+     */
+    public function getServicesTree(int $requirementId, ?array $req = null): array
+    {
+        $catIds = $this->getSelectedCategoryIds($requirementId, $req);
+        if ($catIds === []) {
+            return [];
+        }
+        $ph = implode(',', array_fill(0, count($catIds), '?'));
+        $cStmt = $this->pdo->prepare(
+            "SELECT `id`, `name`, `sort_order` FROM `categories` WHERE `id` IN ({$ph}) ORDER BY `sort_order` ASC, `name` ASC"
+        );
+        $cStmt->execute($catIds);
+        $cats = $cStmt->fetchAll() ?: [];
+
+        $subIds = $this->getSelectedSubcategoryIds($requirementId, $req);
+        $subsByCat = [];
+        if ($subIds !== []) {
+            $sPh = implode(',', array_fill(0, count($subIds), '?'));
+            $sStmt = $this->pdo->prepare(
+                "SELECT `id`, `category_id`, `name` FROM `subcategories` WHERE `id` IN ({$sPh}) ORDER BY `sort_order` ASC, `name` ASC"
+            );
+            $sStmt->execute($subIds);
+            foreach ($sStmt->fetchAll() ?: [] as $sr) {
+                $subsByCat[(int) $sr['category_id']][] = $sr;
+            }
+        }
+
+        $primCid = (int) ($req['category_id'] ?? 0);
+        $tree = [];
+        foreach ($cats as $c) {
+            $cid = (int) $c['id'];
+            $tree[] = [
+                'id' => $cid,
+                'name' => (string) $c['name'],
+                'is_primary' => $cid === $primCid,
+                'subcategories' => $subsByCat[$cid] ?? [],
+            ];
+        }
+        return $tree;
+    }
+
+    private function tableExists(string $table): bool
+    {
+        $stmt = $this->pdo->prepare(
+            "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :t"
+        );
+        $stmt->execute([':t' => $table]);
+        return (int) $stmt->fetchColumn() > 0;
     }
 
     /**

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Core\Sanitizer;
+use App\Models\SocialLinkModel;
 use PDO;
 use RuntimeException;
 
@@ -128,6 +129,7 @@ final class AdminUserService
 
         $user['memberships'] = $memberships->fetchAll() ?: [];
         $user['kyc_records'] = $kyc->fetchAll() ?: [];
+        $user['social_links'] = (new SocialLinkModel($this->pdo))->listByOwner($userId);
         return $user;
     }
 

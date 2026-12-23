@@ -14,6 +14,7 @@ use App\Models\LocationModel;
 use App\Models\QuotationModel;
 use App\Models\RequirementModel;
 use App\Models\TaxonomyModel;
+use App\Services\CustomServiceRequestService;
 use App\Services\LeadEligibilityService;
 use App\Services\QuotationService;
 use App\Services\RequirementService;
@@ -54,6 +55,10 @@ final class BrandRequirementController
             'requirement' => null,
             'categories' => $tax->activeCategories(),
             'subcategories' => $tax->activeSubcategories(),
+            'categoryTree' => $tax->activeTree(),
+            'selectedCategoryIds' => [],
+            'selectedSubcategoryIds' => [],
+            'myCustomRequests' => (new CustomServiceRequestService($pdo))->listForUser((int) Auth::id()),
             'cities' => $loc->activeCities(),
             'localities' => $loc->activeLocalities(),
             'errors' => is_array($errors) ? $errors : [],
@@ -125,6 +130,10 @@ final class BrandRequirementController
             'requirement' => $req,
             'categories' => $tax->activeCategories(),
             'subcategories' => $tax->activeSubcategories(),
+            'categoryTree' => $tax->activeTree(),
+            'selectedCategoryIds' => $req['selected_category_ids'] ?? [],
+            'selectedSubcategoryIds' => $req['selected_subcategory_ids'] ?? [],
+            'myCustomRequests' => (new CustomServiceRequestService($pdo))->listForUser($brandId),
             'cities' => $loc->activeCities(),
             'localities' => $loc->activeLocalities(),
             'errors' => is_array($errors) ? $errors : [],

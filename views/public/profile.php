@@ -1,6 +1,8 @@
 <?php
 use App\Models\PortfolioModel;
 use App\Services\LinkValidatorService;
+use App\Services\PortfolioConfigService;
+use App\Services\SocialIconService;
 
 $name = (string) ($profile['display_name'] ?? 'COLLABZA Member');
 $initials = strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $name) ?: 'CZ', 0, 2));
@@ -90,17 +92,33 @@ $featuredItems = array_values(array_filter($portfolioItems, static fn (array $it
                             <p class="muted" style="margin:0 0 16px;">No biography added yet.</p>
                         <?php endif; ?>
 
-                        <div class="tag-list" style="margin-bottom:14px;">
-                            <?php if (!empty($profile['category_name'])): ?>
-                                <span class="pill pill-indigo"><?= e((string) $profile['category_name']) ?></span>
-                            <?php endif; ?>
-                            <?php if (!empty($profile['subcategory_name'])): ?>
-                                <span class="pill pill-slate"><?= e((string) $profile['subcategory_name']) ?></span>
-                            <?php endif; ?>
-                            <?php foreach ($additionalCategories as $addCat): ?>
-                                <span class="pill pill-slate"><?= e((string) $addCat['name']) ?></span>
-                            <?php endforeach; ?>
-                        </div>
+                        <?php $tree = $serviceTree ?? []; ?>
+                        <?php if ($tree !== []): ?>
+                            <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:14px;">
+                                <?php foreach ($tree as $grp): ?>
+                                    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
+                                        <span class="pill <?= !empty($grp['is_primary']) ? 'pill-indigo' : 'pill-slate' ?>" style="font-weight:700;">
+                                            <?= e((string) $grp['name']) ?>
+                                        </span>
+                                        <?php foreach ($grp['subcategories'] ?? [] as $sub): ?>
+                                            <span class="pill pill-slate" style="font-size:0.74rem;"><?= e((string) $sub['name']) ?></span>
+                                        <?php endforeach; ?>
+                                    </div>
+                                <?php endforeach; ?>
+                            </div>
+                        <?php else: ?>
+                            <div class="tag-list" style="margin-bottom:14px;">
+                                <?php if (!empty($profile['category_name'])): ?>
+                                    <span class="pill pill-indigo"><?= e((string) $profile['category_name']) ?></span>
+                                <?php endif; ?>
+                                <?php if (!empty($profile['subcategory_name'])): ?>
+                                    <span class="pill pill-slate"><?= e((string) $profile['subcategory_name']) ?></span>
+                                <?php endif; ?>
+                                <?php foreach ($additionalCategories as $addCat): ?>
+                                    <span class="pill pill-slate"><?= e((string) $addCat['name']) ?></span>
+                                <?php endforeach; ?>
+                            </div>
+                        <?php endif; ?>
 
                         <?php if (!empty($profile['skills']) || !empty($profile['services_offered']) || !empty($profile['languages']) || !empty($profile['experience'])): ?>
                             <div class="kv-list">
@@ -158,10 +176,23 @@ $featuredItems = array_values(array_filter($portfolioItems, static fn (array $it
                                         <?php endif; ?>
                                     </div>
                                     <div class="portfolio-body">
-                                        <span class="pill pill-slate" style="align-self:flex-start;"><?= e($workLabel) ?></span>
+                                        <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+                                            <span class="pill pill-slate"><?= e($workLabel) ?></span>
+                                            <?php if (!empty($item['category_name'])): ?>
+                                                <span class="pill pill-indigo"><?= e((string) $item['category_name']) ?></span>
+                                            <?php endif; ?>
+                                        </div>
                                         <h3 style="margin:0;font-size:1rem;"><?= e((string) $item['title']) ?></h3>
                                         <?php if (!empty($item['description'])): ?>
                                             <p class="muted" style="font-size:0.86rem;margin:0;"><?= e((string) $item['description']) ?></p>
+                                        <?php endif; ?>
+                                        <?php $pubMeta = PortfolioConfigService::formatItemMetadata($item, $portfolioConfigsMap ?? []); ?>
+                                        <?php if ($pubMeta !== []): ?>
+                                            <div style="font-size:0.78rem;color:var(--text-secondary);display:flex;flex-direction:column;gap:3px;">
+                                                <?php foreach ($pubMeta as $pm): ?>
+                                                    <div><span class="muted"><?= e($pm['label']) ?>:</span> <strong><?= e($pm['value']) ?></strong></div>
+                                                <?php endforeach; ?>
+                                            </div>
                                         <?php endif; ?>
                                         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:auto;">
                                             <?php if (!empty($item['image_path']) || $embedUrl !== null): ?>
@@ -206,10 +237,23 @@ $featuredItems = array_values(array_filter($portfolioItems, static fn (array $it
                                         <?php endif; ?>
                                     </div>
                                     <div class="portfolio-body">
-                                        <span class="pill pill-slate" style="align-self:flex-start;"><?= e($workLabel) ?></span>
+                                        <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+                                            <span class="pill pill-slate"><?= e($workLabel) ?></span>
+                                            <?php if (!empty($item['category_name'])): ?>
+                                                <span class="pill pill-indigo"><?= e((string) $item['category_name']) ?></span>
+                                            <?php endif; ?>
+                                        </div>
                                         <h3 style="margin:0;font-size:1rem;"><?= e((string) $item['title']) ?></h3>
                                         <?php if (!empty($item['description'])): ?>
                                             <p class="muted" style="font-size:0.86rem;margin:0;"><?= e((string) $item['description']) ?></p>
+                                        <?php endif; ?>
+                                        <?php $pubMeta = PortfolioConfigService::formatItemMetadata($item, $portfolioConfigsMap ?? []); ?>
+                                        <?php if ($pubMeta !== []): ?>
+                                            <div style="font-size:0.78rem;color:var(--text-secondary);display:flex;flex-direction:column;gap:3px;">
+                                                <?php foreach ($pubMeta as $pm): ?>
+                                                    <div><span class="muted"><?= e($pm['label']) ?>:</span> <strong><?= e($pm['value']) ?></strong></div>
+                                                <?php endforeach; ?>
+                                            </div>
                                         <?php endif; ?>
                                         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:auto;">
                                             <?php if (!empty($item['image_path']) || $embedUrl !== null): ?>
@@ -265,35 +309,54 @@ $featuredItems = array_values(array_filter($portfolioItems, static fn (array $it
             <aside style="display:flex;flex-direction:column;gap:20px;">
                 <div class="card">
                     <h2 style="margin:0 0 14px;font-size:1.1rem;">Links &amp; Social Profiles</h2>
+                    <?php
+                    $safeProfileWebsite = !empty($profile['website_url'])
+                        ? SocialIconService::safeHref((string) $profile['website_url'])
+                        : null;
+                    $renderableLinks = [];
+                    foreach ($socialLinks as $linkItem) {
+                        $href = SocialIconService::safeHref((string) ($linkItem['safe_url'] ?? $linkItem['url'] ?? ''));
+                        if ($href !== null) {
+                            $linkItem['_href'] = $href;
+                            $renderableLinks[] = $linkItem;
+                        }
+                    }
+                    ?>
                     <?php if (!$perm['can_view_social_links']): ?>
                         <p class="muted" style="margin:0;">Social links are restricted by privacy settings.</p>
-                    <?php elseif ($socialLinks === [] && empty($profile['website_url'])): ?>
+                    <?php elseif ($renderableLinks === [] && $safeProfileWebsite === null): ?>
                         <p class="muted" style="margin:0;">No public links added yet.</p>
                     <?php else: ?>
                         <div style="display:flex;flex-direction:column;gap:10px;">
-                            <?php if (!empty($profile['website_url'])): ?>
-                                <a href="<?= e((string) $profile['website_url']) ?>" target="_blank" rel="noopener noreferrer" class="social-link-row">
-                                    <div style="display:flex;align-items:center;gap:10px;min-width:0;">
-                                        <span class="platform-badge">WB</span>
+                            <?php if ($safeProfileWebsite !== null): ?>
+                                <a href="<?= e($safeProfileWebsite) ?>" target="_blank" rel="noopener noreferrer" class="social-link-row" aria-label="Official Website (opens in a new tab)">
+                                    <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+                                        <?= SocialIconService::renderBadge('website', null, 'Official Website') ?>
                                         <span style="font-weight:600;font-size:0.9rem;">Official Website</span>
                                     </div>
-                                    <span style="font-size:0.8rem;color:var(--brand-primary);font-weight:700;">Visit &rarr;</span>
+                                    <span style="font-size:0.8rem;color:var(--brand-primary);font-weight:700;flex-shrink:0;">Visit &rarr;</span>
                                 </a>
                             <?php endif; ?>
-                            <?php foreach ($socialLinks as $link): ?>
+                            <?php foreach ($renderableLinks as $link): ?>
                                 <?php
-                                $plat = (string) $link['platform'];
+                                $plat = LinkValidatorService::normalizePlatformKey((string) ($link['platform'] ?? 'custom')) ?? 'custom';
                                 $platLabel = LinkValidatorService::PLATFORMS[$plat]['label'] ?? ucfirst($plat);
-                                $code = strtoupper(substr($platLabel, 0, 2));
+                                $displayTitle = !empty($link['title']) ? (string) $link['title'] : $platLabel;
+                                $customIcon = isset($link['custom_icon']) ? (string) $link['custom_icon'] : null;
                                 ?>
-                                <a href="<?= e((string) $link['url']) ?>" target="_blank" rel="noopener noreferrer" class="social-link-row">
-                                    <div style="display:flex;align-items:center;gap:10px;min-width:0;">
-                                        <span class="platform-badge"><?= e($code) ?></span>
-                                        <span style="font-weight:600;font-size:0.9rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-                                            <?= e(!empty($link['title']) ? (string) $link['title'] : $platLabel) ?>
-                                        </span>
+                                <a href="<?= e((string) $link['_href']) ?>" target="_blank" rel="noopener noreferrer" class="social-link-row" aria-label="<?= e($displayTitle . ' — ' . $platLabel) ?> (opens in a new tab)">
+                                    <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+                                        <?= SocialIconService::renderBadge($plat, $customIcon, $platLabel) ?>
+                                        <div style="min-width:0;">
+                                            <span style="display:block;font-weight:600;font-size:0.9rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                                                <?= e($displayTitle) ?>
+                                            </span>
+                                            <?php if ($displayTitle !== $platLabel): ?>
+                                                <span class="muted" style="display:block;font-size:0.75rem;line-height:1.2;"><?= e($platLabel) ?></span>
+                                            <?php endif; ?>
+                                        </div>
                                     </div>
-                                    <span style="font-size:0.8rem;color:var(--brand-primary);font-weight:700;">Open &rarr;</span>
+                                    <span style="font-size:0.8rem;color:var(--brand-primary);font-weight:700;flex-shrink:0;">Open &rarr;</span>
                                 </a>
                             <?php endforeach; ?>
                         </div>

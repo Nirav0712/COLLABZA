@@ -10,10 +10,13 @@ use App\Core\Request;
 use App\Core\Response;
 use App\Core\Session;
 use App\Core\View;
+use App\Models\TaxonomyModel;
 use App\Services\AdminLogService;
 use App\Services\AdminReportExportService;
 use App\Services\AdminSettingsService;
 use App\Services\AdminTaxonomyLocationService;
+use App\Services\CustomServiceRequestService;
+use App\Services\PortfolioConfigService;
 use RuntimeException;
 
 /**
@@ -23,15 +26,113 @@ final class AdminSystemController
 {
     public function categories(Request $request): void
     {
-        $data = (new AdminTaxonomyLocationService(Bootstrap::db()))->listTaxonomy();
+        $pdo = Bootstrap::db();
+        $svc = new AdminTaxonomyLocationService($pdo);
+        $filters = [
+            'q' => (string) $request->query('q', ''),
+            'status' => (string) $request->query('status', ''),
+            'category_id' => (int) $request->query('category_id', 0),
+        ];
+        $all = $svc->listTaxonomy();
+        $filtered = ($filters['q'] !== '' || $filters['status'] !== '' || $filters['category_id'] > 0)
+            ? $svc->listTaxonomy($filters)
+            : $all;
+
+        $focusTab = str_starts_with($request->path(), '/admin/subcategories') ? 'subcategories' : (string) $request->query('tab', 'all');
+
         Response::html(View::render('admin/categories', [
-            'pageTitle' => 'Categories & Subcategories — Admin — COLLABZA',
-            'currentPath' => '/admin/categories',
+            'pageTitle' => ($focusTab === 'subcategories' ? 'Subcategories' : 'Categories & Subcategories') . ' — Admin — COLLABZA',
+            'currentPath' => $focusTab === 'subcategories' ? '/admin/subcategories' : '/admin/categories',
             'user' => Auth::user(),
             'profile' => [],
-            'categories' => $data['categories'],
-            'subcategories' => $data['subcategories'],
+            'allCategories' => $all['categories'],
+            'categories' => $filtered['categories'],
+            'subcategories' => $filtered['subcategories'],
+            'filters' => $filters,
+            'focusTab' => $focusTab,
         ], 'layouts/dashboard'));
+    }
+
+    public function customServices(Request $request): void
+    {
+        $pdo = Bootstrap::db();
+        $status = (string) $request->query('status', 'pending');
+        $search = (string) $request->query('search', '');
+        $svc = new CustomServiceRequestService($pdo);
+        Response::html(View::render('admin/custom_services', [
+            'pageTitle' => 'Custom Service Requests — Admin — COLLABZA',
+            'currentPath' => '/admin/custom-services',
+            'user' => Auth::user(),
+            'profile' => [],
+            'status' => $status,
+            'search' => $search,
+            'pendingCount' => $svc->pendingCount(),
+            'requests' => $svc->listForAdmin($status, $search),
+            'categories' => (new TaxonomyModel($pdo))->activeCategories(),
+        ], 'layouts/dashboard'));
+    }
+
+    public function approveCustomService(Request $request, array $params): void
+    {
+        try {
+            (new CustomServiceRequestService(Bootstrap::db()))->approve(
+                (int) Auth::id(),
+                (int) ($params['id'] ?? 0),
+                (string) $request->input('final_name', ''),
+                (int) $request->input('parent_category_id', 0),
+                (int) $request->input('sort_order', 0),
+                (string) $request->input('notes', ''),
+                $request->ip()
+            );
+            Session::flash('success', 'Custom service request approved and added as an active subcategory.');
+        } catch (\Throwable $e) {
+            Session::flash('error', $this->safeCategoryError($e, 'Unable to approve custom service request.'));
+        }
+        Response::redirect('/admin/custom-services');
+    }
+
+    public function rejectCustomService(Request $request, array $params): void
+    {
+        try {
+            (new CustomServiceRequestService(Bootstrap::db()))->reject(
+                (int) Auth::id(),
+                (int) ($params['id'] ?? 0),
+                (string) $request->input('reason', ''),
+                $request->ip()
+            );
+            Session::flash('success', 'Custom service request rejected.');
+        } catch (\Throwable $e) {
+            Session::flash('error', $this->safeCategoryError($e, 'Unable to reject custom service request.'));
+        }
+        Response::redirect('/admin/custom-services');
+    }
+
+    public function portfolioConfigs(Request $request): void
+    {
+        $configs = (new PortfolioConfigService(Bootstrap::db()))->listAllForAdmin();
+        Response::html(View::render('admin/portfolio_configs', [
+            'pageTitle' => 'Portfolio Configuration — Admin — COLLABZA',
+            'currentPath' => '/admin/portfolio-config',
+            'user' => Auth::user(),
+            'profile' => [],
+            'configs' => $configs,
+        ], 'layouts/dashboard'));
+    }
+
+    public function savePortfolioConfig(Request $request, array $params): void
+    {
+        try {
+            (new PortfolioConfigService(Bootstrap::db()))->saveConfig(
+                (int) Auth::id(),
+                (int) ($params['id'] ?? 0),
+                $request->all(),
+                $request->ip()
+            );
+            Session::flash('success', 'Portfolio schema saved successfully.');
+        } catch (\Throwable $e) {
+            Session::flash('error', $this->safeCategoryError($e, 'Unable to save portfolio configuration.'));
+        }
+        Response::redirect('/admin/portfolio-config');
     }
 
     public function storeCategory(Request $request): void
@@ -272,6 +373,14 @@ final class AdminSystemController
 
     public function settings(Request $request): void
     {
+        $appCfg = Bootstrap::config('app');
+        $secCfg = Bootstrap::config('security');
+        $maps = (array) ($appCfg['google_maps'] ?? []);
+        $mapsConfigured = !empty($maps['browser_key']) || !empty($maps['api_key']) || !empty($maps['places_key']) || !empty($maps['geocoding_key']);
+        $mailConfigured = !empty($_ENV['MAIL_HOST'] ?? $_ENV['MAIL_FROM_ADDRESS'] ?? getenv('MAIL_FROM_ADDRESS') ?: '');
+        $storagePath = (string) ($appCfg['paths']['storage'] ?? '');
+        $uploadsPath = (string) ($appCfg['paths']['uploads'] ?? '');
+
         $grouped = (new AdminSettingsService(Bootstrap::db()))->groupedSettings();
         Response::html(View::render('admin/settings', [
             'pageTitle' => 'Platform Settings — Admin — COLLABZA',
@@ -279,6 +388,15 @@ final class AdminSystemController
             'user' => Auth::user(),
             'profile' => [],
             'grouped' => $grouped,
+            'envStatus' => [
+                'mail_configured' => $mailConfigured,
+                'mail_from' => (string) ($_ENV['MAIL_FROM_ADDRESS'] ?? getenv('MAIL_FROM_ADDRESS') ?: 'Configured via .env'),
+                'maps_configured' => $mapsConfigured,
+                'storage_writable' => $storagePath !== '' && is_writable($storagePath),
+                'uploads_writable' => $uploadsPath !== '' && is_writable($uploadsPath),
+                'max_image_mb' => round(((int) ($secCfg['uploads']['max_image_bytes'] ?? (5 * 1024 * 1024))) / 1048576, 1),
+                'max_kyc_mb' => round(((int) ($secCfg['uploads']['max_kyc_bytes'] ?? (8 * 1024 * 1024))) / 1048576, 1),
+            ],
         ], 'layouts/dashboard'));
     }
 

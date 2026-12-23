@@ -2,6 +2,9 @@
 use App\Core\Auth;
 
 $canManage = Auth::hasPermission('categories.manage');
+$allCategories = $allCategories ?? $categories;
+$filters = $filters ?? ['q' => '', 'status' => '', 'category_id' => 0];
+$focusTab = $focusTab ?? 'all';
 $scope = old('form_scope');
 $catOld = $scope === 'category';
 $subOld = $scope === 'subcategory';
@@ -12,16 +15,39 @@ $activeSubcategoriesCount = count(array_filter($subcategories, static fn(array $
     <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:12px;">
         <div>
             <span class="pill pill-indigo">Taxonomy</span>
-            <h1 style="margin:8px 0 4px;font-size:1.5rem;font-weight:800;">Categories &amp; Subcategories</h1>
+            <h1 style="margin:8px 0 4px;font-size:1.5rem;font-weight:800;"><?= $focusTab === 'subcategories' ? 'Subcategories Management' : 'Categories &amp; Subcategories' ?></h1>
             <p style="margin:0;color:var(--text-muted);font-size:.9rem;">
-                Manage main creator/requirement categories and subcategories. Categories or subcategories linked to active or historical records cannot be permanently deleted — deactivate them safely instead.
+                Manage main categories and subcategories dynamically. Categories or subcategories linked to active or historical records cannot be permanently deleted or moved — deactivate them safely instead.
             </p>
         </div>
-        <div style="display:flex;flex-wrap:wrap;gap:8px;">
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
             <span class="pill pill-indigo"><?= count($categories) ?> Categories (<?= $activeCategoriesCount ?> active)</span>
             <span class="pill pill-slate"><?= count($subcategories) ?> Subcategories (<?= $activeSubcategoriesCount ?> active)</span>
+            <a href="<?= url('/admin/custom-services') ?>" class="btn btn-outline btn-sm">Custom Requests</a>
+            <a href="<?= url('/admin/portfolio-config') ?>" class="btn btn-outline btn-sm">Portfolio Config</a>
         </div>
     </div>
+
+    <form action="<?= url($focusTab === 'subcategories' ? '/admin/subcategories' : '/admin/categories') ?>" method="GET" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;">
+        <input type="text" name="q" class="form-control" style="max-width:230px;" placeholder="Search name or slug..." value="<?= e((string) ($filters['q'] ?? '')) ?>">
+        <select name="category_id" class="form-control" style="max-width:220px;">
+            <option value="">All Parent Categories</option>
+            <?php foreach ($allCategories as $c): ?>
+                <option value="<?= (int) ($c['id'] ?? 0) ?>" <?= (int) ($filters['category_id'] ?? 0) === (int) ($c['id'] ?? 0) ? 'selected' : '' ?>>
+                    <?= e((string) ($c['name'] ?? '')) ?>
+                </option>
+            <?php endforeach; ?>
+        </select>
+        <select name="status" class="form-control" style="max-width:150px;">
+            <option value="">All Statuses</option>
+            <option value="active" <?= ($filters['status'] ?? '') === 'active' ? 'selected' : '' ?>>Active Only</option>
+            <option value="inactive" <?= ($filters['status'] ?? '') === 'inactive' ? 'selected' : '' ?>>Inactive Only</option>
+        </select>
+        <button type="submit" class="btn btn-primary btn-sm">Search &amp; Filter</button>
+        <?php if (($filters['q'] ?? '') !== '' || ($filters['status'] ?? '') !== '' || (int) ($filters['category_id'] ?? 0) > 0): ?>
+            <a href="<?= url($focusTab === 'subcategories' ? '/admin/subcategories' : '/admin/categories') ?>" class="btn btn-outline btn-sm">Reset</a>
+        <?php endif; ?>
+    </form>
 </div>
 
 <?php if ($canManage): ?>
@@ -81,7 +107,7 @@ $activeSubcategoriesCount = count(array_filter($subcategories, static fn(array $
                     <?php $selectedParent = $subOld ? old('category_id') : ''; ?>
                     <select id="addSubParent" name="category_id" class="form-control" required>
                         <option value="">Select parent category</option>
-                        <?php foreach ($categories as $c): ?>
+                        <?php foreach ($allCategories as $c): ?>
                             <?php $cid = (int) ($c['id'] ?? 0); ?>
                             <option value="<?= $cid ?>" <?= (string) $cid === (string) $selectedParent ? 'selected' : '' ?>>
                                 <?= e((string) ($c['name'] ?? '')) ?><?= (int) ($c['is_active'] ?? 1) === 0 ? ' (Inactive)' : '' ?>
@@ -156,10 +182,10 @@ $activeSubcategoriesCount = count(array_filter($subcategories, static fn(array $
 
                         $refMap = [
                             'subcategories' => (int) ($c['subcategories_count'] ?? 0),
-                            'profiles' => (int) ($c['profiles_count'] ?? 0),
+                            'profiles' => (int) ($c['profiles_count'] ?? 0) + (int) ($c['profile_subcategories_count'] ?? 0),
                             'profile links' => (int) ($c['profile_categories_count'] ?? 0),
                             'portfolio' => (int) ($c['portfolio_items_count'] ?? 0),
-                            'requirements' => (int) ($c['requirements_count'] ?? 0),
+                            'requirements' => (int) ($c['requirements_count'] ?? 0) + (int) ($c['requirement_categories_count'] ?? 0),
                             'rankings' => (int) ($c['ranking_allocations_count'] ?? 0),
                             'history' => (int) ($c['ranking_history_count'] ?? 0),
                         ];
@@ -274,11 +300,17 @@ $activeSubcategoriesCount = count(array_filter($subcategories, static fn(array $
                         $sCanDelete = array_key_exists('can_delete', $s) ? (bool) $s['can_delete'] : ($sUsage === 0);
 
                         $subRefs = [];
-                        if ((int) ($s['profiles_count'] ?? 0) > 0) {
-                            $subRefs[] = (int) $s['profiles_count'] . ' profiles';
+                        $subProfTotal = (int) ($s['profiles_count'] ?? 0) + (int) ($s['profile_subcategories_count'] ?? 0);
+                        $subReqTotal = (int) ($s['requirements_count'] ?? 0) + (int) ($s['requirement_subcategories_count'] ?? 0);
+                        $subPiTotal = (int) ($s['portfolio_items_count'] ?? 0);
+                        if ($subProfTotal > 0) {
+                            $subRefs[] = $subProfTotal . ' profiles';
                         }
-                        if ((int) ($s['requirements_count'] ?? 0) > 0) {
-                            $subRefs[] = (int) $s['requirements_count'] . ' requirements';
+                        if ($subReqTotal > 0) {
+                            $subRefs[] = $subReqTotal . ' requirements';
+                        }
+                        if ($subPiTotal > 0) {
+                            $subRefs[] = $subPiTotal . ' portfolio';
                         }
                         $subRefText = implode(', ', $subRefs);
 
@@ -361,7 +393,7 @@ $activeSubcategoriesCount = count(array_filter($subcategories, static fn(array $
                 <button type="button" class="btn btn-ghost btn-sm" data-modal-close aria-label="Close modal">&times;</button>
             </div>
             <div class="cz-modal-body">
-                <form id="editCategoryForm" action="" method="POST" class="form-grid" data-submit-loading="Updating...">
+                <form id="editCategoryForm" action="<?= url('/admin/categories') ?>" method="POST" class="form-grid" data-submit-loading="Updating...">
                     <?= csrf_field() ?>
                     <div class="form-group">
                         <label class="form-label" for="editCatName">Category Name <span class="req">*</span></label>
@@ -403,17 +435,18 @@ $activeSubcategoriesCount = count(array_filter($subcategories, static fn(array $
                 <button type="button" class="btn btn-ghost btn-sm" data-modal-close aria-label="Close modal">&times;</button>
             </div>
             <div class="cz-modal-body">
-                <form id="editSubcategoryForm" action="" method="POST" class="form-grid" data-submit-loading="Updating...">
+                <form id="editSubcategoryForm" action="<?= url('/admin/subcategories/store') ?>" method="POST" class="form-grid" data-submit-loading="Updating...">
                     <?= csrf_field() ?>
                     <div class="form-group full">
                         <label class="form-label" for="editSubCatId">Parent Category <span class="req">*</span></label>
                         <select id="editSubCatId" name="category_id" class="form-control" required>
-                            <?php foreach ($categories as $c): ?>
+                            <?php foreach ($allCategories as $c): ?>
                                 <option value="<?= (int) ($c['id'] ?? 0) ?>">
                                     <?= e((string) ($c['name'] ?? '')) ?><?= (int) ($c['is_active'] ?? 1) === 0 ? ' (Inactive)' : '' ?>
                                 </option>
                             <?php endforeach; ?>
                         </select>
+                        <small id="editSubMoveNote" style="color:var(--text-muted);font-size:.76rem;">Unused subcategories can be moved safely to another parent category.</small>
                     </div>
                     <div class="form-group">
                         <label class="form-label" for="editSubName">Subcategory Name <span class="req">*</span></label>

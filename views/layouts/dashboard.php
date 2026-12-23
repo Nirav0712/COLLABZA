@@ -44,13 +44,14 @@ use App\Core\Auth;
                     <?php else: ?>
                         <div class="sidebar-avatar"><?= e($initials) ?></div>
                     <?php endif; ?>
-                    <div style="min-width:0;">
+                    <div style="min-width:0;flex:1;">
                         <div style="font-weight:700;font-size:0.95rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"><?= e($displayName) ?></div>
                         <span class="pill pill-indigo" style="margin-top:4px;"><?= e(ucfirst($role)) ?></span>
                     </div>
+                    <button type="button" class="btn btn-outline btn-sm sb-mobile-toggle" data-sb-mobile-toggle aria-expanded="false">Menu</button>
                 </div>
 
-                <nav class="sidebar-nav">
+                <nav class="sidebar-nav" data-sb-nav>
                     <?php if ($role === 'brand'): ?>
                         <a href="<?= url('/brand/dashboard') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/brand/dashboard' ? 'active' : '' ?>">Overview</a>
                         <a href="<?= url('/brand/profile') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/brand/profile' ? 'active' : '' ?>">Brand Profile</a>
@@ -60,7 +61,7 @@ use App\Core\Auth;
                         <?php if ($username !== ''): ?>
                             <a href="<?= url('/brands/' . rawurlencode($username)) ?>" class="sidebar-link">View Public Brand Page</a>
                         <?php endif; ?>
-                        <a href="<?= url('/brand/requirements') ?>" class="sidebar-link <?= str_starts_with((string) ($currentPath ?? ''), '/brand/requirements') ? 'active' : '' ?>">My Requirements</a>
+                        <a href="<?= url('/brand/requirements') ?>" class="sidebar-link <?= str_starts_with((string) ($currentPath ?? ''), '/brand/requirements') && ($currentPath ?? '') !== '/brand/requirements/create' ? 'active' : '' ?>">My Requirements</a>
                         <a href="<?= url('/brand/requirements/create') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/brand/requirements/create' ? 'active' : '' ?>">Post Requirement</a>
                         <a href="<?= url('/conversations') ?>" class="sidebar-link <?= str_starts_with((string) ($currentPath ?? ''), '/conversations') ? 'active' : '' ?>">Conversations</a>
                         <a href="<?= url('/followers') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/followers' || ($currentPath ?? '') === '/following' ? 'active' : '' ?>">Followers &amp; Following</a>
@@ -89,125 +90,175 @@ use App\Core\Auth;
                         <?php endif; ?>
                         <a href="<?= url('/requirements') ?>" class="sidebar-link">Brand Briefs</a>
                     <?php else: ?>
-                        <div class="muted" style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;padding:6px 12px 2px;">Overview</div>
-                        <a href="<?= url('/admin/dashboard') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/admin/dashboard' ? 'active' : '' ?>">Dashboard</a>
+                        <?php
+                        $cur = (string) ($currentPath ?? '');
+                        $qs = (string) ($_SERVER['QUERY_STRING'] ?? '');
+                        $qParams = [];
+                        if ($qs !== '') {
+                            parse_str($qs, $qParams);
+                        }
+                        $canPerm = static function (string ...$keys): bool {
+                            foreach ($keys as $k) {
+                                if (Auth::hasPermission($k)) {
+                                    return true;
+                                }
+                            }
+                            return false;
+                        };
+                        $sbIcons = [
+                            'dashboard' => '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>',
+                            'users' => '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+                            'categories' => '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>',
+                            'marketplace' => '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>',
+                            'membership' => '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>',
+                            'franchise' => '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>',
+                            'community' => '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
+                            'reports' => '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>',
+                            'system' => '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
+                        ];
 
-                        <?php if (Auth::hasPermission('users.view') || Auth::hasPermission('brands.view') || Auth::hasPermission('creators.view') || Auth::hasPermission('admins.view') || Auth::hasPermission('roles.view')): ?>
-                            <div class="muted" style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;padding:10px 12px 2px;">People</div>
-                            <?php if (Auth::hasPermission('users.view')): ?>
-                                <a href="<?= url('/admin/users') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/admin/users' ? 'active' : '' ?>">All Users</a>
-                            <?php endif; ?>
-                            <?php if (Auth::hasPermission('brands.view')): ?>
-                                <a href="<?= url('/admin/brands') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/admin/brands' ? 'active' : '' ?>">Brands</a>
-                            <?php endif; ?>
-                            <?php if (Auth::hasPermission('creators.view')): ?>
-                                <a href="<?= url('/admin/creators') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/admin/creators' ? 'active' : '' ?>">Creators</a>
-                            <?php endif; ?>
-                            <?php if (Auth::hasPermission('admins.view')): ?>
-                                <a href="<?= url('/admin/admins') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/admin/admins' ? 'active' : '' ?>">Admins</a>
-                            <?php endif; ?>
-                            <?php if (Auth::hasPermission('roles.view')): ?>
-                                <a href="<?= url('/admin/roles') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/admin/roles' ? 'active' : '' ?>">Roles &amp; Permissions</a>
-                            <?php endif; ?>
-                        <?php endif; ?>
-
-                        <?php if (Auth::hasPermission('memberships.view') || Auth::hasPermission('payments.view') || Auth::hasPermission('kyc.view')): ?>
-                            <div class="muted" style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;padding:10px 12px 2px;">Business</div>
-                            <?php if (Auth::hasPermission('memberships.view')): ?>
-                                <a href="<?= url('/admin/memberships') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/admin/memberships' ? 'active' : '' ?>">Memberships</a>
-                                <a href="<?= url('/admin/packages') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/admin/packages' ? 'active' : '' ?>">Packages</a>
-                            <?php endif; ?>
-                            <?php if (Auth::hasPermission('payments.view')): ?>
-                                <a href="<?= url('/admin/payments') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/admin/payments' ? 'active' : '' ?>">Payments</a>
-                                <a href="<?= url('/admin/payment-settings') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/admin/payment-settings' ? 'active' : '' ?>">Payment Settings</a>
-                            <?php endif; ?>
-                            <?php if (Auth::hasPermission('kyc.view')): ?>
-                                <a href="<?= url('/admin/kyc') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/admin/kyc' ? 'active' : '' ?>">KYC Verification</a>
-                            <?php endif; ?>
-                        <?php endif; ?>
-
-                        <?php if (Auth::hasPermission('requirements.view') || Auth::hasPermission('quotations.view') || Auth::hasPermission('conversations.view_metadata') || Auth::hasPermission('distribution.view') || Auth::hasPermission('rankings.view')): ?>
-                            <div class="muted" style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;padding:10px 12px 2px;">Marketplace</div>
-                            <?php if (Auth::hasPermission('requirements.view')): ?>
-                                <a href="<?= url('/admin/requirements') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/admin/requirements' ? 'active' : '' ?>">Requirements</a>
-                            <?php endif; ?>
-                            <?php if (Auth::hasPermission('quotations.view')): ?>
-                                <a href="<?= url('/admin/quotations') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/admin/quotations' ? 'active' : '' ?>">Quotations</a>
-                            <?php endif; ?>
-                            <?php if (Auth::hasPermission('conversations.view_metadata')): ?>
-                                <a href="<?= url('/admin/conversations') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/admin/conversations' ? 'active' : '' ?>">Conversations</a>
-                            <?php endif; ?>
-                            <?php if (Auth::hasPermission('distribution.view')): ?>
-                                <a href="<?= url('/admin/distribution-settings') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/admin/distribution-settings' ? 'active' : '' ?>">Lead Distribution</a>
-                            <?php endif; ?>
-                            <?php if (Auth::hasPermission('rankings.view')): ?>
-                                <a href="<?= url('/admin/rankings') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/admin/rankings' ? 'active' : '' ?>">Creator Rankings</a>
-                                <a href="<?= url('/admin/ranking-tiers') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/admin/ranking-tiers' ? 'active' : '' ?>">Ranking Tiers</a>
-                            <?php endif; ?>
-                        <?php endif; ?>
-
-                        <?php if (Auth::hasPermission('followers.view') || Auth::hasPermission('reviews.view') || Auth::hasPermission('notifications.view')): ?>
-                            <div class="muted" style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;padding:10px 12px 2px;">Community</div>
-                            <?php if (Auth::hasPermission('followers.view')): ?>
-                                <a href="<?= url('/admin/followers') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/admin/followers' ? 'active' : '' ?>">Followers</a>
-                            <?php endif; ?>
-                            <?php if (Auth::hasPermission('reviews.view')): ?>
-                                <a href="<?= url('/admin/reviews') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/admin/reviews' ? 'active' : '' ?>">Reviews</a>
-                            <?php endif; ?>
-                            <?php if (Auth::hasPermission('notifications.view')): ?>
-                                <a href="<?= url('/admin/notifications') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/admin/notifications' ? 'active' : '' ?>">Notifications</a>
-                            <?php endif; ?>
-                        <?php endif; ?>
-
-                        <?php if (Auth::hasPermission('categories.view') || Auth::hasPermission('locations.view') || Auth::hasPermission('reports.view') || Auth::hasPermission('analytics.view')): ?>
-                            <div class="muted" style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;padding:10px 12px 2px;">Platform</div>
-                            <?php if (Auth::hasPermission('categories.view')): ?>
-                                <a href="<?= url('/admin/categories') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/admin/categories' ? 'active' : '' ?>">Categories</a>
-                            <?php endif; ?>
-                            <?php if (Auth::hasPermission('locations.view')): ?>
-                                <a href="<?= url('/admin/locations') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/admin/locations' ? 'active' : '' ?>">Locations</a>
-                            <?php endif; ?>
-                            <?php if (Auth::hasPermission('reports.view')): ?>
-                                <a href="<?= url('/admin/reports') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/admin/reports' ? 'active' : '' ?>">Reports &amp; Exports</a>
-                            <?php endif; ?>
-                            <?php if (Auth::hasPermission('analytics.view')): ?>
-                                <a href="<?= url('/admin/engagement') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/admin/engagement' ? 'active' : '' ?>">Engagement</a>
-                                <a href="<?= url('/admin/lead-analytics') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/admin/lead-analytics' ? 'active' : '' ?>">Lead Analytics</a>
-                                <a href="<?= url('/admin/collaboration-analytics') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/admin/collaboration-analytics' ? 'active' : '' ?>">Collaboration Analytics</a>
-                            <?php endif; ?>
-                        <?php endif; ?>
-
-                        <?php if (Auth::hasPermission('partners.view') || Auth::hasPermission('territories.manage') || Auth::hasPermission('partner_staff.manage') || Auth::hasPermission('partner_reports.view')): ?>
-                            <div class="muted" style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;padding:10px 12px 2px;">Franchise &amp; Territories</div>
-                            <?php if (Auth::hasPermission('partners.view')): ?>
-                                <a href="<?= url('/admin/partners') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/admin/partners' ? 'active' : '' ?>">Partners Overview</a>
-                            <?php endif; ?>
-                            <?php if (Auth::hasPermission('partners.manage')): ?>
-                                <a href="<?= url('/admin/partners/create') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/admin/partners/create' ? 'active' : '' ?>">Add Partner</a>
-                            <?php endif; ?>
-                            <?php if (Auth::hasPermission('territories.manage')): ?>
-                                <a href="<?= url('/admin/territories') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/admin/territories' ? 'active' : '' ?>">Territories &amp; Cities</a>
-                            <?php endif; ?>
-                            <?php if (Auth::hasPermission('partner_staff.manage')): ?>
-                                <a href="<?= url('/admin/partner-staff') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/admin/partner-staff' ? 'active' : '' ?>">Partner Staff</a>
-                            <?php endif; ?>
-                            <?php if (Auth::hasPermission('partner_reports.view')): ?>
-                                <a href="<?= url('/admin/partner-memberships') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/admin/partner-memberships' ? 'active' : '' ?>">Partner Memberships</a>
-                                <a href="<?= url('/admin/partner-payments') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/admin/partner-payments' ? 'active' : '' ?>">Partner Payments</a>
-                                <a href="<?= url('/admin/partner-reports') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/admin/partner-reports' ? 'active' : '' ?>">Partner Reports</a>
-                                <a href="<?= url('/admin/partner-logs') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/admin/partner-logs' ? 'active' : '' ?>">Partner Logs</a>
-                            <?php endif; ?>
-                        <?php endif; ?>
-
-                        <?php if (Auth::hasPermission('audit_logs.view') || Auth::hasPermission('settings.view')): ?>
-                            <div class="muted" style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;padding:10px 12px 2px;">System</div>
-                            <?php if (Auth::hasPermission('audit_logs.view')): ?>
-                                <a href="<?= url('/admin/audit-logs') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/admin/audit-logs' ? 'active' : '' ?>">Audit Logs</a>
-                            <?php endif; ?>
-                            <?php if (Auth::hasPermission('settings.view')): ?>
-                                <a href="<?= url('/admin/settings') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/admin/settings' ? 'active' : '' ?>">Settings</a>
-                            <?php endif; ?>
-                        <?php endif; ?>
+                        $adminGroups = [
+                            [
+                                'key' => 'dashboard',
+                                'label' => 'Dashboard',
+                                'icon' => $sbIcons['dashboard'],
+                                'items' => [
+                                    ['label' => 'Dashboard', 'url' => '/admin/dashboard', 'show' => $canPerm('dashboard.view'), 'active' => $cur === '/admin/dashboard'],
+                                ],
+                            ],
+                            [
+                                'key' => 'users',
+                                'label' => 'User & Account Management',
+                                'icon' => $sbIcons['users'],
+                                'items' => [
+                                    ['label' => 'All Users', 'url' => '/admin/users', 'show' => $canPerm('users.view'), 'active' => $cur === '/admin/users' || str_starts_with($cur, '/admin/users/')],
+                                    ['label' => 'Brands', 'url' => '/admin/brands', 'show' => $canPerm('brands.view'), 'active' => $cur === '/admin/brands'],
+                                    ['label' => 'Creators', 'url' => '/admin/creators', 'show' => $canPerm('creators.view'), 'active' => $cur === '/admin/creators'],
+                                    ['label' => 'Admins & Staff', 'url' => '/admin/admins', 'show' => $canPerm('admins.view'), 'active' => $cur === '/admin/admins'],
+                                    ['label' => 'Roles & Permissions', 'url' => '/admin/roles', 'show' => $canPerm('roles.view'), 'active' => $cur === '/admin/roles'],
+                                    ['label' => 'KYC Verification', 'url' => '/admin/kyc', 'show' => $canPerm('verifications.manage', 'kyc.view'), 'active' => str_starts_with($cur, '/admin/kyc')],
+                                ],
+                            ],
+                            [
+                                'key' => 'categories',
+                                'label' => 'Categories & Services',
+                                'icon' => $sbIcons['categories'],
+                                'items' => [
+                                    ['label' => 'Categories', 'url' => '/admin/categories', 'show' => $canPerm('categories.view'), 'active' => $cur === '/admin/categories'],
+                                    ['label' => 'Subcategories', 'url' => '/admin/subcategories', 'show' => $canPerm('categories.view'), 'active' => $cur === '/admin/subcategories'],
+                                    ['label' => 'Custom Service Requests', 'url' => '/admin/custom-services', 'show' => $canPerm('categories.view'), 'active' => $cur === '/admin/custom-services'],
+                                    ['label' => 'Portfolio Configuration', 'url' => '/admin/portfolio-config', 'show' => $canPerm('categories.view'), 'active' => $cur === '/admin/portfolio-config'],
+                                ],
+                            ],
+                            [
+                                'key' => 'marketplace',
+                                'label' => 'Marketplace Management',
+                                'icon' => $sbIcons['marketplace'],
+                                'items' => [
+                                    ['label' => 'Brand Requirements', 'url' => '/admin/requirements', 'show' => $canPerm('requirements.manage', 'requirements.view'), 'active' => ($cur === '/admin/requirements' && ($qParams['status'] ?? '') !== 'pending_review') || (str_starts_with($cur, '/admin/requirements/') && $cur !== '/admin/requirements')],
+                                    ['label' => 'Requirement Moderation', 'url' => '/admin/requirements?status=pending_review', 'show' => $canPerm('requirements.manage', 'requirements.view'), 'active' => $cur === '/admin/requirements' && ($qParams['status'] ?? '') === 'pending_review'],
+                                    ['label' => 'Quotations', 'url' => '/admin/quotations', 'show' => $canPerm('quotations.view'), 'active' => $cur === '/admin/quotations'],
+                                    ['label' => 'Conversations', 'url' => '/admin/conversations', 'show' => $canPerm('conversations.view_metadata'), 'active' => $cur === '/admin/conversations'],
+                                    ['label' => 'Lead Distribution', 'url' => '/admin/distribution-settings', 'show' => $canPerm('leads.manage', 'distribution.view'), 'active' => $cur === '/admin/distribution-settings'],
+                                    ['label' => 'Creator Rankings', 'url' => '/admin/rankings', 'show' => $canPerm('rankings.manage', 'rankings.view'), 'active' => $cur === '/admin/rankings'],
+                                ],
+                            ],
+                            [
+                                'key' => 'membership',
+                                'label' => 'Membership & Payments',
+                                'icon' => $sbIcons['membership'],
+                                'items' => [
+                                    ['label' => 'Membership Packages', 'url' => '/admin/packages', 'show' => $canPerm('memberships.manage', 'memberships.view'), 'active' => $cur === '/admin/packages'],
+                                    ['label' => 'Active Memberships', 'url' => '/admin/memberships', 'show' => $canPerm('memberships.manage', 'memberships.view'), 'active' => $cur === '/admin/memberships'],
+                                    ['label' => 'Payment Management', 'url' => '/admin/payments', 'show' => $canPerm('payments.manage', 'payments.view'), 'active' => str_starts_with($cur, '/admin/payments')],
+                                    ['label' => 'Payment Settings', 'url' => '/admin/payment-settings', 'show' => $canPerm('payments.manage', 'payments.view'), 'active' => $cur === '/admin/payment-settings'],
+                                    ['label' => 'Ranking Tiers', 'url' => '/admin/ranking-tiers', 'show' => $canPerm('rankings.manage', 'rankings.view'), 'active' => $cur === '/admin/ranking-tiers'],
+                                ],
+                            ],
+                            [
+                                'key' => 'franchise',
+                                'label' => 'Franchise & Locations',
+                                'icon' => $sbIcons['franchise'],
+                                'items' => [
+                                    ['label' => 'Partners', 'url' => '/admin/partners', 'show' => $canPerm('partners.view'), 'active' => $cur === '/admin/partners'],
+                                    ['label' => 'Add Partner', 'url' => '/admin/partners/create', 'show' => $canPerm('partners.manage'), 'active' => $cur === '/admin/partners/create'],
+                                    ['label' => 'Partner Staff', 'url' => '/admin/partner-staff', 'show' => $canPerm('partner_staff.manage'), 'active' => $cur === '/admin/partner-staff'],
+                                    ['label' => 'Territory Management', 'url' => '/admin/territories', 'show' => $canPerm('territories.manage'), 'active' => $cur === '/admin/territories'],
+                                    ['label' => 'Countries / States / Cities', 'url' => '/admin/locations?type=city', 'show' => $canPerm('locations.view'), 'active' => $cur === '/admin/locations' && ($qParams['type'] ?? '') !== ''],
+                                    ['label' => 'Location Management', 'url' => '/admin/locations', 'show' => $canPerm('locations.view'), 'active' => $cur === '/admin/locations' && ($qParams['type'] ?? '') === ''],
+                                ],
+                            ],
+                            [
+                                'key' => 'community',
+                                'label' => 'Community & Engagement',
+                                'icon' => $sbIcons['community'],
+                                'items' => [
+                                    ['label' => 'Followers', 'url' => '/admin/followers', 'show' => $canPerm('followers.view'), 'active' => $cur === '/admin/followers'],
+                                    ['label' => 'Reviews', 'url' => '/admin/reviews', 'show' => $canPerm('reviews.view'), 'active' => $cur === '/admin/reviews'],
+                                    ['label' => 'Notifications', 'url' => '/admin/notifications', 'show' => $canPerm('notifications.view'), 'active' => $cur === '/admin/notifications'],
+                                    ['label' => 'Profile Analytics', 'url' => '/admin/engagement', 'show' => $canPerm('analytics.view'), 'active' => $cur === '/admin/engagement'],
+                                ],
+                            ],
+                            [
+                                'key' => 'reports',
+                                'label' => 'Reports & Analytics',
+                                'icon' => $sbIcons['reports'],
+                                'items' => [
+                                    ['label' => 'Business Reports', 'url' => '/admin/reports', 'show' => $canPerm('reports.view'), 'active' => $cur === '/admin/reports'],
+                                    ['label' => 'Revenue Reports', 'url' => '/admin/partner-payments', 'show' => $canPerm('partner_reports.view'), 'active' => $cur === '/admin/partner-payments'],
+                                    ['label' => 'Membership Reports', 'url' => '/admin/partner-memberships', 'show' => $canPerm('partner_reports.view'), 'active' => $cur === '/admin/partner-memberships'],
+                                    ['label' => 'Partner Reports', 'url' => '/admin/partner-reports', 'show' => $canPerm('partner_reports.view'), 'active' => $cur === '/admin/partner-reports'],
+                                    ['label' => 'Lead Reports', 'url' => '/admin/lead-analytics', 'show' => $canPerm('analytics.view'), 'active' => $cur === '/admin/lead-analytics'],
+                                    ['label' => 'Platform Analytics', 'url' => '/admin/collaboration-analytics', 'show' => $canPerm('analytics.view'), 'active' => $cur === '/admin/collaboration-analytics'],
+                                ],
+                            ],
+                            [
+                                'key' => 'system',
+                                'label' => 'Security & System',
+                                'icon' => $sbIcons['system'],
+                                'items' => [
+                                    ['label' => 'Audit Logs', 'url' => '/admin/audit-logs', 'show' => $canPerm('audit_logs.view'), 'active' => $cur === '/admin/audit-logs' && ($qParams['module'] ?? '') !== 'rbac'],
+                                    ['label' => 'Admin Activity', 'url' => '/admin/audit-logs?module=rbac', 'show' => $canPerm('audit_logs.view'), 'active' => $cur === '/admin/audit-logs' && ($qParams['module'] ?? '') === 'rbac'],
+                                    ['label' => 'Partner Logs', 'url' => '/admin/partner-logs', 'show' => $canPerm('partner_reports.view'), 'active' => $cur === '/admin/partner-logs'],
+                                    ['label' => 'System Settings', 'url' => '/admin/settings', 'show' => $canPerm('settings.view'), 'active' => $cur === '/admin/settings' && ($qParams['group'] ?? '') === ''],
+                                    ['label' => 'Email Settings', 'url' => '/admin/settings?group=email#email', 'show' => $canPerm('settings.view'), 'active' => $cur === '/admin/settings' && ($qParams['group'] ?? '') === 'email'],
+                                    ['label' => 'Google Maps Settings', 'url' => '/admin/settings?group=maps#maps', 'show' => $canPerm('settings.view'), 'active' => $cur === '/admin/settings' && ($qParams['group'] ?? '') === 'maps'],
+                                    ['label' => 'Storage / Upload Settings', 'url' => '/admin/settings?group=storage#storage', 'show' => $canPerm('settings.view'), 'active' => $cur === '/admin/settings' && ($qParams['group'] ?? '') === 'storage'],
+                                ],
+                            ],
+                        ];
+                        ?>
+                        <?php foreach ($adminGroups as $grp): ?>
+                            <?php
+                            $visibleItems = array_values(array_filter($grp['items'], static fn (array $it): bool => !empty($it['show'])));
+                            if ($visibleItems === []) {
+                                continue;
+                            }
+                            $groupActive = false;
+                            foreach ($visibleItems as $it) {
+                                if (!empty($it['active'])) {
+                                    $groupActive = true;
+                                    break;
+                                }
+                            }
+                            ?>
+                            <div class="sb-group <?= $groupActive ? 'is-open is-active-group' : '' ?>" data-sb-group="<?= e($grp['key']) ?>">
+                                <button type="button" class="sb-group-btn" data-sb-group-toggle aria-expanded="<?= $groupActive ? 'true' : 'false' ?>">
+                                    <span class="sb-group-title">
+                                        <?= $grp['icon'] ?>
+                                        <span><?= e($grp['label']) ?></span>
+                                    </span>
+                                    <span class="sb-group-chevron" aria-hidden="true">&#9662;</span>
+                                </button>
+                                <div class="sb-group-items">
+                                    <?php foreach ($visibleItems as $it): ?>
+                                        <a href="<?= url($it['url']) ?>" class="sidebar-link <?= !empty($it['active']) ? 'active' : '' ?>">
+                                            <span><?= e($it['label']) ?></span>
+                                        </a>
+                                    <?php endforeach; ?>
+                                </div>
+                            </div>
+                        <?php endforeach; ?>
                     <?php endif; ?>
                 </nav>
             </aside>

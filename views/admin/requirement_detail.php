@@ -10,7 +10,23 @@
     </div>
 
     <div class="kv-list" style="margin-bottom:18px;">
-        <div class="kv-item"><span>Category</span><strong><?= e((string) $requirement['category_name']) ?></strong></div>
+        <div class="kv-item">
+            <span>Services &amp; Categories</span>
+            <strong>
+                <?php if (!empty($requirement['service_groups'])): ?>
+                    <?php
+                    $grpParts = [];
+                    foreach ($requirement['service_groups'] as $grp) {
+                        $subNames = array_map(static fn (array $s): string => (string) $s['name'], $grp['subcategories'] ?? []);
+                        $grpParts[] = (string) $grp['name'] . ($subNames !== [] ? ' (' . implode(', ', $subNames) . ')' : '');
+                    }
+                    echo e(implode(' · ', $grpParts));
+                    ?>
+                <?php else: ?>
+                    <?= e((string) $requirement['category_name']) ?>
+                <?php endif; ?>
+            </strong>
+        </div>
         <div class="kv-item"><span>Location</span><strong><?= e(trim(implode(', ', array_filter([(string) ($requirement['locality_name'] ?? ''), (string) ($requirement['city_name'] ?? ''), (string) ($requirement['state_name'] ?? '')]))) ?: 'Remote') ?></strong></div>
         <div class="kv-item"><span>Matching Paid Pool</span><strong><?= (int) ($preview['paid_eligible_total'] ?? 0) ?> creator(s)</strong></div>
         <div class="kv-item"><span>Distributed Count</span><strong><?= (int) ($preview['already_distributed'] ?? 0) ?> creator(s)</strong></div>
