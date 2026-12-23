@@ -11,7 +11,7 @@
     </div>
 
     <div class="alert alert-info" style="margin-top:0;">
-        <strong>Mobile Number Protection:</strong> Your mobile number is <strong>never</strong> exposed publicly—even when your profile is set to Public. Mobile numbers only unlock inside a specific collaboration thread after the creator initiates messaging (Phase 07).
+        <strong>Mobile Number Protection:</strong> Your mobile number is <strong>never</strong> exposed publicly—even when your profile is set to Public. Mobile numbers only unlock inside an active collaboration thread after the creator initiates messaging.
     </div>
 
     <form action="<?= url($baseRoute) ?>" method="POST" data-submit-loading>

@@ -148,3 +148,24 @@
         </div>
     <?php endif; ?>
 </div>
+
+<div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+        <h2 style="margin:0;font-size:1.15rem;">Collaboration Recommendations</h2>
+        <a href="<?= url('/creator/recommendations') ?>" class="btn btn-sm btn-outline">
+            View All<?= !empty($recommendationCount) ? ' (' . (int) $recommendationCount . ' Pending)' : '' ?>
+        </a>
+    </div>
+    <?php if (empty($recentRecommendations)): ?>
+        <p class="muted" style="margin:0;font-size:0.88rem;">No recommendations received yet. When members recommend your profile on active brand briefs, opportunities appear here.</p>
+    <?php else: ?>
+        <div class="kv-list">
+            <?php foreach ($recentRecommendations as $rec): ?>
+                <div class="kv-item">
+                    <span><?= e((string) ($rec['brand_name'] ?? 'Brand')) ?> &middot; Recommended by <?= e((string) ($rec['recommender_name'] ?? 'Member')) ?></span>
+                    <a href="<?= url('/briefs/' . rawurlencode((string) $rec['brief_slug'])) ?>" style="font-weight:700;color:var(--brand-primary);"><?= e((string) $rec['brief_title']) ?></a>
+                </div>
+            <?php endforeach; ?>
+        </div>
+    <?php endif; ?>
+</div>

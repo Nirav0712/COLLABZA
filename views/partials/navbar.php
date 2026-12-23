@@ -6,6 +6,7 @@ $authUser = auth_user();
 $isActive = static function (string $target) use ($currentPath): string {
     return $currentPath === $target ? 'active' : '';
 };
+$moonIcon = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
 ?>
 <header class="site-header">
     <div class="container nav-inner">
@@ -14,6 +15,7 @@ $isActive = static function (string $target) use ($currentPath): string {
         </a>
 
         <nav class="nav-links" aria-label="Primary Navigation">
+            <a href="<?= url('/') ?>" class="nav-link <?= $isActive('/') ?>">Home</a>
             <a href="<?= url('/creators') ?>" class="nav-link <?= $isActive('/creators') ?>">Find Creators</a>
             <a href="<?= url('/requirements') ?>" class="nav-link <?= $isActive('/requirements') ?>">Brand Briefs</a>
             <a href="<?= url('/pricing') ?>" class="nav-link <?= $isActive('/pricing') ?>">Membership Plans</a>
@@ -22,7 +24,7 @@ $isActive = static function (string $target) use ($currentPath): string {
         </nav>
 
         <div class="nav-actions">
-            <button type="button" class="theme-toggle-btn" id="themeToggleBtn" data-theme-toggle aria-label="Toggle Light or Dark Theme" aria-pressed="false">Dark</button>
+            <button type="button" class="theme-toggle-btn theme-icon-btn" id="themeToggleBtn" data-theme-toggle aria-label="Switch to dark theme" title="Toggle Light or Dark Theme" aria-pressed="false"><?= $moonIcon ?></button>
             <?php if ($authUser !== null): ?>
                 <?php
                 $navUnread = 0;
@@ -57,6 +59,7 @@ $isActive = static function (string $target) use ($currentPath): string {
 
     <div class="mobile-drawer" id="mobileDrawer">
         <div class="mobile-drawer-links">
+            <a href="<?= url('/') ?>" class="<?= $isActive('/') ?>">Home</a>
             <a href="<?= url('/creators') ?>" class="<?= $isActive('/creators') ?>">Find Creators</a>
             <a href="<?= url('/requirements') ?>" class="<?= $isActive('/requirements') ?>">Brand Briefs</a>
             <a href="<?= url('/pricing') ?>" class="<?= $isActive('/pricing') ?>">Membership Plans</a>
@@ -64,7 +67,7 @@ $isActive = static function (string $target) use ($currentPath): string {
             <a href="<?= url('/contact') ?>" class="<?= $isActive('/contact') ?>">Contact Us</a>
         </div>
         <div style="display:flex;gap:10px;align-items:center;">
-            <button type="button" class="theme-toggle-btn" data-theme-toggle aria-label="Toggle Light or Dark Theme" aria-pressed="false">Dark</button>
+            <button type="button" class="theme-toggle-btn theme-icon-btn" data-theme-toggle aria-label="Switch to dark theme" title="Toggle Light or Dark Theme" aria-pressed="false"><?= $moonIcon ?></button>
             <?php if ($authUser !== null): ?>
                 <a href="<?= url(Auth::dashboardPath()) ?>" class="btn btn-primary" style="flex:1;">Dashboard</a>
                 <form action="<?= url('/logout') ?>" method="POST" style="flex:1;margin:0;display:flex;">

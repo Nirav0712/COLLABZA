@@ -9,6 +9,7 @@ use App\Core\Bootstrap;
 use App\Core\Request;
 use App\Core\Response;
 use App\Core\View;
+use App\Models\LocationModel;
 use App\Models\PackageModel;
 use App\Models\ProfileModel;
 use App\Models\TaxonomyModel;
@@ -71,6 +72,7 @@ final class HomeController
     {
         $query = trim((string) $request->query('q', ''));
         $category = trim((string) $request->query('category', ''));
+        $stateId = (int) $request->query('state_id', 0);
         $city = trim((string) $request->query('city', ''));
         $type = trim((string) $request->query('type', ''));
 
@@ -78,9 +80,11 @@ final class HomeController
         $preview = $request->query('cms_preview') === '1' && Auth::hasPermission('cms.view');
         $cms = (new CmsService($pdo))->pageData('creators', $preview);
         $dbCategories = (new TaxonomyModel($pdo))->activeCategories();
+        $states = (new LocationModel($pdo))->activeStates();
         $dbCreators = (new ProfileModel($pdo))->searchPublicCreators([
             'q' => $query,
             'category' => $category,
+            'state_id' => $stateId > 0 ? $stateId : null,
             'city' => $city,
             'type' => $type,
         ]);
@@ -89,12 +93,17 @@ final class HomeController
 
         $html = View::render('public/creators', [
             'pageTitle' => 'Explore Verified Creators — COLLABZA',
+            'metaDescription' => 'Discover verified influencers, models, food bloggers, photographers, videographers, designers, and creative agencies across India on COLLABZA.',
             'currentPath' => '/creators',
             'creators' => $creators,
             'categories' => $dbCategories,
+            'states' => $states,
+            'creatorTypes' => TaxonomyModel::creatorTypes(),
             'initialQuery' => $query,
             'initialCategory' => $category,
+            'initialStateId' => $stateId,
             'initialCity' => $city,
+            'initialType' => $type,
             'cms' => $cms,
         ]);
         Response::html($html);
@@ -108,17 +117,18 @@ final class HomeController
         $categories = (new TaxonomyModel($pdo))->activeCategories();
 
         $rows = $pdo->query(
-            "SELECT r.`id`, r.`title`, r.`budget_min`, r.`budget_max`, r.`currency`, r.`creators_needed`,
+            "SELECT r.`id`, r.`title`, r.`slug`, r.`description`, r.`budget_min`, r.`budget_max`, r.`currency`, r.`creators_needed`,
                     r.`deadline`, r.`project_duration`, r.`is_remote`, r.`stage_1_sent_at`, r.`stage_2_sent_at`,
                     r.`stage_3_sent_at`, r.`stage_4_sent_at`,
                     c.`slug` AS `category_slug`, c.`name` AS `category_name`,
-                    city.`name` AS `city_name`, loc.`name` AS `locality_name`,
+                    city.`name` AS `city_name`, st.`name` AS `state_name`, loc.`name` AS `locality_name`,
                     COALESCE(bp.`display_name`, 'Verified Brand') AS `brand_name`
              FROM `requirements` r
              INNER JOIN `users` u ON u.`id` = r.`brand_id` AND u.`status` = 'active'
              LEFT JOIN `profiles` bp ON bp.`user_id` = r.`brand_id`
              LEFT JOIN `categories` c ON c.`id` = r.`category_id`
              LEFT JOIN `locations` city ON city.`id` = r.`city_id`
+             LEFT JOIN `locations` st ON st.`id` = r.`state_id`
              LEFT JOIN `locations` loc ON loc.`id` = r.`locality_id`
              WHERE r.`status` IN ('open', 'in_progress')
              ORDER BY r.`published_at` DESC, r.`id` DESC
@@ -147,12 +157,17 @@ final class HomeController
                 $stageLabel = 'Stage 1: Top 5 Priority';
             }
 
+            $desc = trim((string) ($r['description'] ?? ''));
             $requirements[] = [
+                'id' => (int) $r['id'],
+                'slug' => (string) ($r['slug'] ?? ''),
                 'title' => (string) $r['title'],
+                'excerpt' => mb_strlen($desc) > 125 ? mb_substr($desc, 0, 122) . '...' : $desc,
                 'brand' => (string) $r['brand_name'],
                 'category' => (string) ($r['category_slug'] ?? ''),
                 'categoryLabel' => (string) ($r['category_name'] ?? 'Campaign'),
                 'city' => !empty($r['city_name']) ? (string) $r['city_name'] : (!empty($r['is_remote']) ? 'Remote' : 'India'),
+                'state' => (string) ($r['state_name'] ?? ''),
                 'locality' => (string) ($r['locality_name'] ?? ''),
                 'budget' => $budget,
                 'creatorsNeeded' => (int) ($r['creators_needed'] ?? 1),
@@ -229,14 +244,24 @@ final class HomeController
             if ($extraCats !== []) {
                 $catLabel .= ' + ' . count($extraCats) . ' more';
             }
+            $type = (string) ($row['account_type'] ?? 'influencer');
+            $typeTokens = [$type];
+            $subSlugs = is_array($row['subcategory_slugs'] ?? null) ? $row['subcategory_slugs'] : [];
+            if (array_intersect($subSlugs, ['fashion-models', 'commercial-models', 'print-models', 'ramp-runway-models', 'fitness-models']) !== [] && !in_array('model', $typeTokens, true)) {
+                $typeTokens[] = 'model';
+            }
+            if (in_array('food-bloggers', $subSlugs, true) && !in_array('food_blogger', $typeTokens, true)) {
+                $typeTokens[] = 'food_blogger';
+            }
             $creators[] = [
                 'initials' => $initials,
                 'name' => $name,
                 'handle' => '@' . (string) $row['username'],
                 'username' => (string) $row['username'],
                 'avatar_path' => $row['avatar_path'] ?? null,
-                'type' => (string) ($row['account_type'] ?? 'influencer'),
-                'typeLabel' => ucwords(str_replace('_', ' ', (string) ($row['account_type'] ?? 'Creator'))),
+                'type' => $type,
+                'typeTokens' => implode(' ', $typeTokens),
+                'typeLabel' => TaxonomyModel::creatorTypes()[$type] ?? ucwords(str_replace('_', ' ', $type)),
                 'category' => implode(' ', array_unique($allSlugs)),
                 'categoryLabel' => $catLabel,
                 'locality' => (string) ($row['locality_name'] ?? ''),

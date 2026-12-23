@@ -22,6 +22,15 @@ $cIntro = $cms['intro'] ?? [];
                 <a href="<?= url('/register/creator') ?>" class="btn btn-primary btn-lg">Join COLLABZA</a>
             </div>
         <?php else: ?>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;">
+                <a href="<?= url('/creators') ?>" class="pill <?= ($initialType ?? '') === '' ? 'pill-indigo' : 'pill-slate' ?>">All Creators</a>
+                <a href="<?= url('/creators?type=influencer') ?>" class="pill <?= ($initialType ?? '') === 'influencer' ? 'pill-indigo' : 'pill-slate' ?>">Influencers</a>
+                <a href="<?= url('/creators?type=model') ?>" class="pill <?= ($initialType ?? '') === 'model' ? 'pill-indigo' : 'pill-slate' ?>">Models</a>
+                <a href="<?= url('/creators?type=food_blogger') ?>" class="pill <?= ($initialType ?? '') === 'food_blogger' ? 'pill-indigo' : 'pill-slate' ?>">Food Bloggers</a>
+                <a href="<?= url('/creators?type=photographer') ?>" class="pill <?= ($initialType ?? '') === 'photographer' ? 'pill-indigo' : 'pill-slate' ?>">Photographers</a>
+                <a href="<?= url('/creators?type=videographer') ?>" class="pill <?= ($initialType ?? '') === 'videographer' ? 'pill-indigo' : 'pill-slate' ?>">Videographers</a>
+                <a href="<?= url('/creators?type=agency') ?>" class="pill <?= ($initialType ?? '') === 'agency' ? 'pill-indigo' : 'pill-slate' ?>">Agencies</a>
+            </div>
             <div class="filter-bar">
                 <input id="filterQuery" type="text" class="form-control" placeholder="Search name or skill..." value="<?= e($initialQuery ?? '') ?>" data-live-filter>
                 <select id="filterCategory" class="form-control" data-live-filter>
@@ -30,15 +39,18 @@ $cIntro = $cms['intro'] ?? [];
                         <option value="<?= e($cat['slug']) ?>" <?= ($initialCategory ?? '') === $cat['slug'] ? 'selected' : '' ?>><?= e($cat['name']) ?></option>
                     <?php endforeach; ?>
                 </select>
-                <input id="filterCity" type="text" class="form-control" placeholder="City or Locality (e.g. Thaltej)" value="<?= e($initialCity ?? '') ?>" data-live-filter>
+                <select id="filterState" class="form-control" data-live-filter>
+                    <option value="">All States / UTs</option>
+                    <?php foreach ($states ?? [] as $st): ?>
+                        <option value="<?= e(strtolower((string) $st['name'])) ?>" <?= ((int) ($initialStateId ?? 0)) === (int) $st['id'] ? 'selected' : '' ?>><?= e((string) $st['name']) ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <input id="filterCity" type="text" class="form-control" placeholder="City or Locality (e.g. Mumbai, Ahmedabad)" value="<?= e($initialCity ?? '') ?>" data-live-filter>
                 <select id="filterType" class="form-control" data-live-filter>
-                    <option value="">All Professional Types</option>
-                    <option value="influencer">Influencer</option>
-                    <option value="designer">Graphic Designer</option>
-                    <option value="photographer">Photographer</option>
-                    <option value="videographer">Videographer</option>
-                    <option value="production_team">Production Team</option>
-                    <option value="agency">Creative Agency</option>
+                    <option value="">All Creator Types</option>
+                    <?php foreach ($creatorTypes ?? [] as $tk => $tl): ?>
+                        <option value="<?= e((string) $tk) ?>" <?= ($initialType ?? '') === $tk ? 'selected' : '' ?>><?= e((string) $tl) ?></option>
+                    <?php endforeach; ?>
                 </select>
                 <a href="<?= url('/creators') ?>" class="btn btn-outline">Reset Filters</a>
             </div>
@@ -46,10 +58,11 @@ $cIntro = $cms['intro'] ?? [];
             <div class="grid-3">
                 <?php foreach ($creators as $creator): ?>
                     <?php
-                    $searchText = strtolower($creator['name'] . ' ' . $creator['handle'] . ' ' . $creator['typeLabel'] . ' ' . $creator['locality'] . ' ' . $creator['city']);
+                    $searchText = strtolower($creator['name'] . ' ' . $creator['handle'] . ' ' . $creator['typeLabel'] . ' ' . $creator['locality'] . ' ' . $creator['city'] . ' ' . ($creator['state'] ?? ''));
                     $cityText = strtolower($creator['locality'] . ' ' . $creator['city'] . ' ' . $creator['state']);
+                    $stateText = strtolower((string) ($creator['state'] ?? ''));
                     ?>
-                    <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;gap:14px;" data-filter-card data-text="<?= e($searchText) ?>" data-category="<?= e($creator['category']) ?>" data-city="<?= e($cityText) ?>" data-type="<?= e($creator['type']) ?>">
+                    <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;gap:14px;" data-filter-card data-text="<?= e($searchText) ?>" data-category="<?= e($creator['category']) ?>" data-state="<?= e($stateText) ?>" data-city="<?= e($cityText) ?>" data-type="<?= e($creator['typeTokens'] ?? $creator['type']) ?>">
                         <div>
                             <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px;">
                                 <div style="display:flex;align-items:center;gap:12px;min-width:0;">

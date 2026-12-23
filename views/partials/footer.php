@@ -1,7 +1,7 @@
 <?php
 $footer = [
     'brand_title' => 'The COLLABZA',
-    'brand_subtitle' => 'Connecting brands with KYC-verified influencers, designers, photographers, videographers, and creative teams.',
+    'brand_subtitle' => 'COLLABZA connects brands with creators, influencers, models, designers and creative professionals to make meaningful collaborations easier.',
     'tdc_prefix' => 'Developed by',
     'tdc_label' => 'TDC',
     'tdc_full_name' => 'The Digital Connect',
@@ -18,24 +18,26 @@ $footer = [
 try {
     $footer = (new \App\Services\CmsService(\App\Core\Bootstrap::db()))->footerData();
 } catch (\Throwable $e) {
-    // Fallback to safe defaults when rendered outside DB context
+    // Fallback to clean defaults when rendered outside DB context
 }
 ?>
 <footer class="site-footer">
     <div class="container">
-        <div class="footer-grid footer-grid-5">
-            <div>
-                <a href="<?= url('/') ?>" class="brand-logo" aria-label="The Collabza — COLLABZA Home">
-                    <img src="<?= url('/Collabza%20Rainbow%20Camera%20Logo.png') ?>" alt="COLLABZA" class="brand-logo-footer">
-                </a>
-                <p style="margin:0 0 6px;font-size:0.78rem;letter-spacing:0.06em;text-transform:uppercase;color:#B8B2C0;">
-                    <span style="opacity:0.75;">The</span> <strong style="color:#FFFFFF;font-family:var(--font-display);">COLLABZA</strong>
-                </p>
-                <p style="margin:0;color:#B8B2C0;font-size:0.88rem;max-width:290px;">
-                    <?= e($appTagline ?? 'Where Brands Meet Creators.') ?> <?= e($footer['brand_subtitle']) ?>
+        <div class="footer-brand-bar">
+            <a href="<?= url('/') ?>" class="brand-logo" aria-label="The Collabza — COLLABZA Home">
+                <img src="<?= url('/Collabza%20Rainbow%20Camera%20Logo.png') ?>" alt="COLLABZA" class="brand-logo-footer" style="margin-bottom:0;">
+            </a>
+            <div style="flex:1;min-width:240px;">
+                <div style="font-size:0.78rem;letter-spacing:0.06em;text-transform:uppercase;color:#B8B2C0;margin-bottom:4px;">
+                    <span style="opacity:0.78;">The</span> <strong style="color:#FFFFFF;font-family:var(--font-display);">COLLABZA</strong> &middot; <?= e($appTagline ?? 'Where Brands Meet Creators.') ?>
+                </div>
+                <p style="margin:0;color:#B8B2C0;font-size:0.9rem;max-width:720px;line-height:1.55;">
+                    <?= e($footer['brand_subtitle']) ?>
                 </p>
             </div>
+        </div>
 
+        <div class="footer-grid footer-cols-4">
             <div>
                 <div class="footer-heading"><?= e($footer['marketplace_heading']) ?></div>
                 <ul class="footer-links">
@@ -43,7 +45,7 @@ try {
                     <li><a href="<?= url('/requirements') ?>">Brand Requirements</a></li>
                     <li><a href="<?= url('/pricing') ?>">Membership Plans</a></li>
                     <li><a href="<?= url('/how-it-works') ?>">How It Works</a></li>
-                    <li><a href="<?= url('/cities') ?>">Acquired Cities</a></li>
+                    <li><a href="<?= url('/cities') ?>">City Directory</a></li>
                 </ul>
             </div>
 

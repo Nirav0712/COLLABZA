@@ -55,6 +55,16 @@ $featuredItems = array_values(array_filter($portfolioItems, static fn (array $it
 
                 <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
                     <span class="pill pill-slate"><?= (int) ($followCounts['followers'] ?? 0) ?> Followers</span>
+                    <?php if (($profile['privacy_level'] ?? 'public') !== 'hidden'): ?>
+                        <?php
+                        $shareUrl = ($expectedRole === 'brand' ? '/brands/' : '/creators/') . rawurlencode((string) $profile['username']);
+                        $shareTitle = $name . ' on COLLABZA';
+                        $shareText = 'Explore ' . $name . ' on COLLABZA';
+                        $shareLabel = 'Share Profile';
+                        $shareClass = 'btn btn-outline btn-sm';
+                        require dirname(__DIR__) . '/partials/share_button.php';
+                        ?>
+                    <?php endif; ?>
                     <?php if ($perm['is_owner']): ?>
                         <a href="<?= url($expectedRole === 'brand' ? '/brand/profile' : '/creator/profile') ?>" class="btn btn-primary btn-sm">Edit Profile</a>
                         <a href="<?= url($expectedRole === 'brand' ? '/brand/privacy' : '/creator/privacy') ?>" class="btn btn-outline btn-sm">Privacy Settings</a>

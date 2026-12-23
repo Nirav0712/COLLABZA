@@ -96,7 +96,7 @@ final class UserModel
      */
     public function registerCreator(array $data, string $accountType = 'influencer'): int
     {
-        $allowedCreatorTypes = ['influencer', 'designer', 'photographer', 'videographer', 'production_team', 'agency', 'other'];
+        $allowedCreatorTypes = array_keys(TaxonomyModel::creatorTypes());
         $safeAccountType = in_array($accountType, $allowedCreatorTypes, true) ? $accountType : 'influencer';
         return $this->createAccountWithProfile($data, 'creator', $safeAccountType);
     }

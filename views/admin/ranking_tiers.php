@@ -1,5 +1,5 @@
 <div class="card">
-    <span class="pill pill-indigo">Phase 06 Ranking Engine</span>
+    <span class="pill pill-indigo">Ranking &amp; Scoring Engine</span>
     <h1 style="margin:8px 0 4px;font-size:1.5rem;font-weight:800;">Ranking Tiers &amp; Scoring Rules</h1>
     <p class="muted" style="margin:0;">Configure position ranges, package slab mappings, and deterministic scoring weights.</p>
 </div>

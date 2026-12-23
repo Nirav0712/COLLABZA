@@ -5,9 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= e($pageTitle ?? ($appName . ' — ' . $appTagline)) ?></title>
     <meta name="description" content="<?= e($metaDescription ?? 'COLLABZA — Where Brands Meet Creators. Verified influencers, designers, photographers, videographers, and creative agencies.') ?>">
+    <?php if (!empty($metaRobots)): ?>
+        <meta name="robots" content="<?= e((string) $metaRobots) ?>">
+    <?php endif; ?>
     <?php if (!empty($canonicalUrl)): ?>
         <link rel="canonical" href="<?= e((string) $canonicalUrl) ?>">
+        <meta property="og:url" content="<?= e((string) $canonicalUrl) ?>">
     <?php endif; ?>
+    <meta property="og:type" content="<?= e($ogType ?? 'website') ?>">
+    <meta property="og:site_name" content="<?= e((string) $appName) ?>">
+    <meta property="og:title" content="<?= e($ogTitle ?? ($pageTitle ?? ($appName . ' — ' . $appTagline))) ?>">
+    <meta property="og:description" content="<?= e($metaDescription ?? 'COLLABZA — Where Brands Meet Creators. Verified influencers, designers, photographers, videographers, and creative agencies.') ?>">
     <link rel="icon" type="image/svg+xml" href="<?= url('/favicon.svg') ?>">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

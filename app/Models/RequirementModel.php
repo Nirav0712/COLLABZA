@@ -52,6 +52,54 @@ final class RequirementModel
     }
 
     /**
+     * Public-safe lookup by slug returning only active, moderation-approved briefs from active brands.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function findPublicBySlug(string $slug): ?array
+    {
+        $cleanSlug = trim($slug);
+        if ($cleanSlug === '') {
+            return null;
+        }
+        $stmt = $this->pdo->prepare(
+            "SELECT r.`id`, r.`brand_id`, r.`title`, r.`slug`, r.`category_id`, r.`subcategory_id`,
+                    r.`required_professional_type`, r.`country_id`, r.`state_id`, r.`city_id`, r.`locality_id`,
+                    r.`is_remote`, r.`creators_needed`, r.`budget_min`, r.`budget_max`, r.`currency`,
+                    r.`description`, r.`deliverables`, r.`project_duration`, r.`deadline`, r.`status`,
+                    r.`published_at`, r.`created_at`, r.`updated_at`,
+                    c.`name` AS `category_name`, c.`slug` AS `category_slug`,
+                    sc.`name` AS `subcategory_name`,
+                    lc.`name` AS `country_name`, ls.`name` AS `state_name`,
+                    lci.`name` AS `city_name`, llo.`name` AS `locality_name`,
+                    COALESCE(bp.`display_name`, 'Verified Brand') AS `brand_name`,
+                    bp.`username` AS `brand_username`, bp.`is_verified` AS `brand_verified`
+             FROM `requirements` r
+             INNER JOIN `users` u ON u.`id` = r.`brand_id` AND u.`status` = 'active'
+             JOIN `categories` c ON r.`category_id` = c.`id`
+             LEFT JOIN `subcategories` sc ON r.`subcategory_id` = sc.`id`
+             LEFT JOIN `locations` lc ON r.`country_id` = lc.`id`
+             LEFT JOIN `locations` ls ON r.`state_id` = ls.`id`
+             LEFT JOIN `locations` lci ON r.`city_id` = lci.`id`
+             LEFT JOIN `locations` llo ON r.`locality_id` = llo.`id`
+             LEFT JOIN `profiles` bp ON bp.`user_id` = r.`brand_id`
+             WHERE r.`slug` = :slug
+               AND r.`status` IN ('open', 'in_progress')
+             LIMIT 1"
+        );
+        $stmt->execute([':slug' => $cleanSlug]);
+        $row = $stmt->fetch();
+        if (!$row) {
+            return null;
+        }
+        $id = (int) $row['id'];
+        $row['service_groups'] = $this->getServicesTree($id, $row);
+        $row['selected_category_ids'] = $this->getSelectedCategoryIds($id, $row);
+        $row['selected_subcategory_ids'] = $this->getSelectedSubcategoryIds($id, $row);
+        return $row;
+    }
+
+    /**
      * @return array<int, array<string, mixed>>
      */
     public function recentForAdmin(int $limit = 50): array

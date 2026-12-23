@@ -30,7 +30,16 @@ $rIntro = $cms['intro'] ?? [];
                                 <span class="pill pill-indigo"><?= e($req['categoryLabel']) ?></span>
                                 <span class="pill pill-amber"><?= e($req['stageLabel']) ?></span>
                             </div>
-                            <h3><?= e($req['title']) ?></h3>
+                            <h3>
+                                <?php if (!empty($req['slug'])): ?>
+                                    <a href="<?= url('/briefs/' . rawurlencode((string) $req['slug'])) ?>" style="color:inherit;"><?= e($req['title']) ?></a>
+                                <?php else: ?>
+                                    <?= e($req['title']) ?>
+                                <?php endif; ?>
+                            </h3>
+                            <?php if (!empty($req['excerpt'])): ?>
+                                <p class="muted" style="margin:0 0 10px;font-size:0.88rem;line-height:1.5;"><?= e($req['excerpt']) ?></p>
+                            <?php endif; ?>
                             <p class="muted" style="margin-bottom:12px;">
                                 Posted by <strong><?= e($req['brand']) ?></strong> &middot; <?= e(trim(($req['locality'] !== '' ? $req['locality'] . ', ' : '') . $req['city'])) ?>
                             </p>
@@ -41,7 +50,19 @@ $rIntro = $cms['intro'] ?? [];
                         </div>
 
                         <div style="padding-top:12px;border-top:1px solid var(--border-light);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
-                            <span style="font-size:0.8rem;color:var(--text-muted);">Creator sends first message</span>
+                            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                                <?php if (!empty($req['slug'])): ?>
+                                    <a href="<?= url('/briefs/' . rawurlencode((string) $req['slug'])) ?>" class="btn btn-sm btn-outline">View Brief</a>
+                                    <?php
+                                    $shareUrl = '/briefs/' . rawurlencode((string) $req['slug']);
+                                    $shareTitle = $req['title'] . ' — COLLABZA Brief';
+                                    $shareText = 'Brand brief on COLLABZA: ' . $req['title'];
+                                    $shareLabel = 'Share';
+                                    $shareClass = 'btn btn-secondary btn-sm';
+                                    require dirname(__DIR__) . '/partials/share_button.php';
+                                    ?>
+                                <?php endif; ?>
+                            </div>
                             <a href="<?= url('/register/creator') ?>" class="btn btn-sm btn-primary">Submit Quotation</a>
                         </div>
                     </div>

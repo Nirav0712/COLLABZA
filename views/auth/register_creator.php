@@ -61,31 +61,15 @@
                         <?php require dirname(__DIR__) . '/partials/location_picker.php'; ?>
                     </div>
 
-                    <div class="form-group">
-                        <label class="form-label" for="creatorCity">City <span class="req">*</span></label>
-                        <select id="creatorCity" name="city_id" class="form-control <?= isset($errors['city_id']) ? 'is-invalid' : '' ?>" data-city-select required>
-                            <option value="">Select city...</option>
-                            <?php foreach ($cities as $city): ?>
-                                <option value="<?= (int) $city['id'] ?>" <?= old('city_id') === (string) $city['id'] ? 'selected' : '' ?>>
-                                    <?= e($city['name']) ?><?= !empty($city['state_name']) ? ', ' . e($city['state_name']) : '' ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
-                        <?= field_error($errors, 'city_id') ?>
-                    </div>
-
-                    <div class="form-group">
-                        <label class="form-label" for="creatorLocality">Locality / Area</label>
-                        <select id="creatorLocality" name="locality_id" class="form-control <?= isset($errors['locality_id']) ? 'is-invalid' : '' ?>" data-locality-select>
-                            <option value="">Select locality (optional)...</option>
-                            <?php foreach ($localities as $loc): ?>
-                                <option value="<?= (int) $loc['id'] ?>" data-city-id="<?= (int) $loc['city_id'] ?>" <?= old('locality_id') === (string) $loc['id'] ? 'selected' : '' ?>>
-                                    <?= e($loc['name']) ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
-                        <?= field_error($errors, 'locality_id') ?>
-                    </div>
+                    <?php
+                    $locCountries = $countries ?? [];
+                    $locStates = $states ?? [];
+                    $locCities = $cities ?? [];
+                    $locLocalities = $localities ?? [];
+                    $locDefaultCountryId = $defaultCountryId ?? 0;
+                    $locIdPrefix = 'regCreatorLoc';
+                    require dirname(__DIR__) . '/partials/dependent_location_selects.php';
+                    ?>
 
                     <div class="form-group full">
                         <label class="form-label" for="creatorBio">Short Professional Introduction <span class="req">*</span></label>

@@ -49,6 +49,7 @@ final class BrandRequirementController
         $tax = new TaxonomyModel($pdo);
         $loc = new LocationModel($pdo);
 
+        $locBundle = $loc->hierarchyBundle();
         $html = View::render('brand/requirement_form', [
             'pageTitle' => 'Create Requirement — COLLABZA',
             'currentPath' => '/brand/requirements/create',
@@ -59,8 +60,11 @@ final class BrandRequirementController
             'selectedCategoryIds' => [],
             'selectedSubcategoryIds' => [],
             'myCustomRequests' => (new CustomServiceRequestService($pdo))->listForUser((int) Auth::id()),
-            'cities' => $loc->activeCities(),
-            'localities' => $loc->activeLocalities(),
+            'countries' => $locBundle['countries'],
+            'states' => $locBundle['states'],
+            'cities' => $locBundle['cities'],
+            'localities' => $locBundle['localities'],
+            'defaultCountryId' => $locBundle['default_country_id'],
             'errors' => is_array($errors) ? $errors : [],
         ], 'layouts/dashboard');
         Session::clearOldInput();
@@ -124,6 +128,7 @@ final class BrandRequirementController
         $tax = new TaxonomyModel($pdo);
         $loc = new LocationModel($pdo);
 
+        $locBundle = $loc->hierarchyBundle();
         $html = View::render('brand/requirement_form', [
             'pageTitle' => 'Edit Requirement — COLLABZA',
             'currentPath' => '/brand/requirements',
@@ -134,8 +139,11 @@ final class BrandRequirementController
             'selectedCategoryIds' => $req['selected_category_ids'] ?? [],
             'selectedSubcategoryIds' => $req['selected_subcategory_ids'] ?? [],
             'myCustomRequests' => (new CustomServiceRequestService($pdo))->listForUser($brandId),
-            'cities' => $loc->activeCities(),
-            'localities' => $loc->activeLocalities(),
+            'countries' => $locBundle['countries'],
+            'states' => $locBundle['states'],
+            'cities' => $locBundle['cities'],
+            'localities' => $locBundle['localities'],
+            'defaultCountryId' => $locBundle['default_country_id'],
             'errors' => is_array($errors) ? $errors : [],
         ], 'layouts/dashboard');
         Session::clearOldInput();

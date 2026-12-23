@@ -57,7 +57,8 @@ $val = static function (string $key, string $default = '') use ($requirement): s
             <div class="form-group">
                 <label class="form-label" for="reqProfType">Required Creator Type</label>
                 <select id="reqProfType" name="required_professional_type" class="form-control">
-                    <?php foreach (['any' => 'Any Matching Professional', 'influencer' => 'Influencer / Creator', 'designer' => 'Graphic Designer', 'photographer' => 'Photographer', 'videographer' => 'Videographer', 'production_team' => 'Production Team', 'agency' => 'Creative Agency'] as $pk => $pl): ?>
+                    <option value="any" <?= $val('required_professional_type', 'any') === 'any' ? 'selected' : '' ?>>Any Matching Professional</option>
+                    <?php foreach (\App\Models\TaxonomyModel::creatorTypes() as $pk => $pl): ?>
                         <option value="<?= e($pk) ?>" <?= $val('required_professional_type', 'any') === $pk ? 'selected' : '' ?>><?= e($pl) ?></option>
                     <?php endforeach; ?>
                 </select>
@@ -68,26 +69,20 @@ $val = static function (string $key, string $default = '') use ($requirement): s
                 <input id="reqType" type="text" name="requirement_type" class="form-control" value="<?= e($val('requirement_type', 'campaign')) ?>" placeholder="Campaign / Product Shoot / Retainer">
             </div>
 
-            <div class="form-group">
-                <label class="form-label" for="reqCity">Target City</label>
-                <select id="reqCity" name="city_id" class="form-control <?= isset($errors['city_id']) ? 'is-invalid' : '' ?>" data-dependent-target="reqLocality">
-                    <option value="">Select City (or mark Remote)</option>
-                    <?php foreach ($cities as $ct): ?>
-                        <option value="<?= (int) $ct['id'] ?>" <?= $val('city_id') === (string) $ct['id'] ? 'selected' : '' ?>><?= e((string) $ct['name']) ?></option>
-                    <?php endforeach; ?>
-                </select>
-                <?= field_error($errors, 'city_id') ?>
-            </div>
-
-            <div class="form-group">
-                <label class="form-label" for="reqLocality">Target Locality</label>
-                <select id="reqLocality" name="locality_id" class="form-control">
-                    <option value="">Whole City</option>
-                    <?php foreach ($localities as $lc): ?>
-                        <option value="<?= (int) $lc['id'] ?>" data-parent="<?= (int) $lc['city_id'] ?>" <?= $val('locality_id') === (string) $lc['id'] ? 'selected' : '' ?>><?= e((string) $lc['name']) ?></option>
-                    <?php endforeach; ?>
-                </select>
-            </div>
+            <?php
+            $locCountries = $countries ?? [];
+            $locStates = $states ?? [];
+            $locCities = $cities ?? [];
+            $locLocalities = $localities ?? [];
+            $locDefaultCountryId = $defaultCountryId ?? 0;
+            $selectedCountryId = $val('country_id');
+            $selectedStateId = $val('state_id');
+            $selectedCityId = $val('city_id');
+            $selectedLocalityId = $val('locality_id');
+            $cityRequired = false;
+            $locIdPrefix = 'reqLoc';
+            require dirname(__DIR__) . '/partials/dependent_location_selects.php';
+            ?>
 
             <div class="form-group">
                 <label class="form-label" for="reqBMin">Minimum Budget (INR)</label>

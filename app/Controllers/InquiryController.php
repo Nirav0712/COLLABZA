@@ -12,14 +12,14 @@ use App\Core\Response;
 use App\Core\Session;
 use App\Core\View;
 use App\Models\LocationModel;
+use App\Services\CmsService;
 use App\Services\InquiryService;
 use App\Services\SupportService;
 use RuntimeException;
 
 /**
  * Public Contact Us Hub (/contact):
- * - Section A: General Inquiry Form -> routed strictly to Superadmin.
- * - Section B: Existing User & Guest Support Ticket Form -> smart city partner routing + fallback to Superadmin.
+ * Single container with clean segmented switcher between General Inquiry and Support Ticket.
  */
 final class InquiryController
 {
@@ -32,23 +32,26 @@ final class InquiryController
 
         if ($authUser !== null && !empty($authUser['id'])) {
             $stmt = $pdo->prepare(
-                "SELECT p.`city_id`, l.`name` AS `city_name`
+                "SELECT p.`city_id`, COALESCE(CONCAT(l.`name`, COALESCE(CONCAT(', ', st.`name`), '')), '') AS `city_label`
                  FROM `profiles` p
                  LEFT JOIN `locations` l ON l.`id` = p.`city_id`
+                 LEFT JOIN `locations` st ON st.`id` = l.`parent_id`
                  WHERE p.`user_id` = :uid LIMIT 1"
             );
             $stmt->execute([':uid' => (int) $authUser['id']]);
             $pRow = $stmt->fetch() ?: [];
             $profileCityId = (int) ($pRow['city_id'] ?? 0);
-            $registeredCityName = (string) ($pRow['city_name'] ?? '');
+            $registeredCityName = trim((string) ($pRow['city_label'] ?? ''));
         }
 
         $supSvc = new SupportService($pdo);
-        $cities = (new LocationModel($pdo))->activeCities();
+        $locBundle = (new LocationModel($pdo))->hierarchyBundle();
+        $cms = (new CmsService($pdo))->pageData('contact', $request->query('cms_preview') === '1' && Auth::hasPermission('cms.view'));
+        $tabParam = strtolower(trim((string) $request->query('tab', '')));
 
         Response::html(View::render('public/contact', [
-            'pageTitle' => 'Contact Us — General Inquiry & Support | COLLABZA',
-            'metaDescription' => 'Contact COLLABZA for business inquiries and partnerships, or submit a city-routed account and technical support ticket.',
+            'pageTitle' => 'Contact Us — COLLABZA',
+            'metaDescription' => 'Contact the COLLABZA team for business inquiries, partnerships, or account and technical support.',
             'currentPath' => '/contact',
             'authUser' => $authUser,
             'registeredCityName' => $registeredCityName,
@@ -59,14 +62,19 @@ final class InquiryController
             'supportPriorities' => SupportService::PRIORITIES,
             'supportModules' => SupportService::RELATED_MODULES,
             'supportGuestRoles' => SupportService::GUEST_ROLES,
-            'cities' => $cities,
+            'countries' => $locBundle['countries'],
+            'states' => $locBundle['states'],
+            'cities' => $locBundle['cities'],
+            'defaultCountryId' => $locBundle['default_country_id'],
             'createdTicketNotice' => Session::getFlash('support_ticket_created'),
+            'initialTab' => $tabParam === 'support' ? 'support' : 'inquiry',
+            'cms' => $cms,
         ]));
         Session::clearOldInput();
     }
 
     /**
-     * Section A: General Inquiry Submission -> Direct to Superadmin.
+     * General Inquiry Submission -> Superadmin Inbox.
      */
     public function submit(Request $request): void
     {
@@ -74,8 +82,8 @@ final class InquiryController
         $limiter = new RateLimiter($pdo);
         $ipKey = 'inquiry:' . hash('sha256', (string) ($request->ip() ?? 'unknown'));
         if ($limiter->tooManyAttempts($ipKey, 6)) {
-            Session::flash('error', 'Too many inquiry submissions in a short window. Please wait a few minutes and try again.');
-            Response::redirect('/contact#general-inquiry');
+            Session::flash('error', 'Too many submissions in a short window. Please wait a few minutes and try again.');
+            Response::redirect('/contact?tab=inquiry');
         }
 
         $input = $request->all();
@@ -90,16 +98,16 @@ final class InquiryController
             );
             $limiter->hit($ipKey, 600);
             Session::clearOldInput();
-            Session::flash('success', 'Thank you! Your general inquiry (' . $res['inquiry_ref'] . ') has been received directly by the COLLABZA Superadmin team.');
-            Response::redirect('/contact#general-inquiry');
+            Session::flash('success', 'Thank you! Your inquiry (' . $res['inquiry_ref'] . ') has been received and our team will respond shortly.');
+            Response::redirect('/contact?tab=inquiry');
         } catch (RuntimeException $e) {
             Session::flash('error', $e->getMessage());
-            Response::redirect('/contact#general-inquiry');
+            Response::redirect('/contact?tab=inquiry');
         }
     }
 
     /**
-     * Section B: Support Ticket Submission (Logged-in Users or Verified Guests) -> Smart City Partner Routing.
+     * Support Ticket Submission -> City-routed Support Desk.
      */
     public function submitSupport(Request $request): void
     {
@@ -108,7 +116,7 @@ final class InquiryController
         $ipKey = 'contact_support:' . hash('sha256', (string) ($request->ip() ?? 'unknown'));
         if ($limiter->tooManyAttempts($ipKey, 8)) {
             Session::flash('error', 'Too many support ticket requests from your network. Please wait a few minutes and try again.');
-            Response::redirect('/contact#support-ticket');
+            Response::redirect('/contact?tab=support');
         }
 
         $authUser = Auth::user();
@@ -126,11 +134,10 @@ final class InquiryController
             Session::clearOldInput();
 
             if ($authUser !== null) {
-                Session::flash('success', 'Support ticket ' . $res['ticket_ref'] . ' created cleanly.');
+                Session::flash('success', 'Support ticket ' . $res['ticket_ref'] . ' has been created.');
                 Response::redirect('/dashboard/support/' . $res['id']);
             }
 
-            // Guest: store session verification automatically for immediate tracking AND show one-time Verification Code
             $verified = Session::get('guest_verified_tickets', []);
             if (!is_array($verified)) {
                 $verified = [];
@@ -142,11 +149,11 @@ final class InquiryController
                 'ticket_ref' => $res['ticket_ref'],
                 'guest_access_code' => $res['guest_access_code'],
             ]);
-            Session::flash('success', 'Support ticket ' . $res['ticket_ref'] . ' submitted! Save your Verification Code below to check replies securely.');
-            Response::redirect('/contact#support-ticket');
+            Session::flash('success', 'Support ticket ' . $res['ticket_ref'] . ' submitted! Save your verification code below to check status and replies.');
+            Response::redirect('/contact?tab=support');
         } catch (RuntimeException $e) {
             Session::flash('error', $e->getMessage());
-            Response::redirect('/contact#support-ticket');
+            Response::redirect('/contact?tab=support');
         }
     }
 }

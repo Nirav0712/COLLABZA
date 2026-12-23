@@ -783,7 +783,7 @@ CREATE TABLE `profiles` (
   `user_id` bigint(20) unsigned NOT NULL,
   `display_name` varchar(150) NOT NULL,
   `username` varchar(80) NOT NULL,
-  `account_type` enum('brand','influencer','designer','photographer','videographer','production_team','agency','other') NOT NULL DEFAULT 'influencer',
+  `account_type` enum('brand','influencer','content_creator','model','food_blogger','travel_blogger','fashion_blogger','lifestyle_blogger','beauty_blogger','tech_blogger','fitness_creator','ugc_creator','actor_performer','designer','ui_ux_designer','animator','photographer','videographer','production_team','agency','other') NOT NULL DEFAULT 'influencer',
   `tagline` varchar(191) DEFAULT NULL,
   `bio` text DEFAULT NULL,
   `avatar_path` varchar(255) DEFAULT NULL,
@@ -1604,6 +1604,26 @@ CREATE TABLE IF NOT EXISTS `contact_inquiry_notes` (
   KEY `idx_cin_inquiry_created` (`inquiry_id`,`created_at`),
   CONSTRAINT `fk_cin_inquiry` FOREIGN KEY (`inquiry_id`) REFERENCES `contact_inquiries` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `fk_cin_actor` FOREIGN KEY (`actor_user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `creator_recommendations` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `requirement_id` bigint(20) unsigned NOT NULL,
+  `recommender_user_id` bigint(20) unsigned NOT NULL,
+  `creator_user_id` bigint(20) unsigned NOT NULL,
+  `message` varchar(600) DEFAULT NULL,
+  `status` enum('pending','viewed','applied','dismissed','flagged') NOT NULL DEFAULT 'pending',
+  `moderation_note` varchar(255) DEFAULT NULL,
+  `viewed_at` datetime DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_rec_req_sender_creator` (`requirement_id`,`recommender_user_id`,`creator_user_id`),
+  KEY `idx_rec_creator_status` (`creator_user_id`,`status`,`created_at`),
+  KEY `idx_rec_req` (`requirement_id`,`created_at`),
+  CONSTRAINT `fk_rec_requirement` FOREIGN KEY (`requirement_id`) REFERENCES `requirements` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_rec_recommender` FOREIGN KEY (`recommender_user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_rec_creator` FOREIGN KEY (`creator_user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --

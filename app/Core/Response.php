@@ -13,6 +13,9 @@ final class Response
     {
         http_response_code($status);
         header('Content-Type: text/html; charset=UTF-8');
+        header('X-Content-Type-Options: nosniff');
+        header('X-Frame-Options: SAMEORIGIN');
+        header('Referrer-Policy: strict-origin-when-cross-origin');
         echo $content;
     }
 
@@ -23,6 +26,7 @@ final class Response
     {
         http_response_code($status);
         header('Content-Type: application/json; charset=UTF-8');
+        header('X-Content-Type-Options: nosniff');
         echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 

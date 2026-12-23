@@ -126,6 +126,37 @@ final class TaxonomyModel
         ];
     }
 
+    /**
+     * Canonical Creator / Professional Types (used across registration, profile, search, and requirements).
+     *
+     * @return array<string, string>
+     */
+    public static function creatorTypes(): array
+    {
+        return [
+            'influencer' => 'Influencer / Social Media Creator',
+            'content_creator' => 'Content Creator',
+            'model' => 'Model (Fashion / Commercial / Print / Runway)',
+            'food_blogger' => 'Food Blogger',
+            'travel_blogger' => 'Travel Blogger',
+            'fashion_blogger' => 'Fashion Blogger',
+            'lifestyle_blogger' => 'Lifestyle Blogger',
+            'beauty_blogger' => 'Beauty Blogger',
+            'tech_blogger' => 'Tech Blogger',
+            'fitness_creator' => 'Fitness Creator / Model',
+            'ugc_creator' => 'UGC Creator',
+            'actor_performer' => 'Actor / Performer',
+            'photographer' => 'Photographer',
+            'videographer' => 'Videographer / Film Editor',
+            'designer' => 'Graphic Designer',
+            'ui_ux_designer' => 'UI/UX Designer',
+            'animator' => 'Animator / Motion & VFX Designer',
+            'production_team' => 'Production Team',
+            'agency' => 'Creative Agency',
+            'other' => 'Other Creative Professional',
+        ];
+    }
+
     public function categoryExists(int $categoryId): bool
     {
         $stmt = $this->pdo->prepare(

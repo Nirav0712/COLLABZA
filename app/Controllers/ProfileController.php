@@ -37,6 +37,7 @@ final class ProfileController
         $errors = Session::get('_form_errors', []);
         Session::forget('_form_errors');
 
+        $locBundle = (new LocationModel($pdo))->hierarchyBundle();
         $html = View::render('brand/profile', [
             'pageTitle' => 'Brand Profile & Onboarding — COLLABZA',
             'currentPath' => '/brand/profile',
@@ -44,8 +45,11 @@ final class ProfileController
             'profile' => $profile,
             'completion' => ProfileModel::calculateCompletion($profile, 'brand', $portfolioCount, $socialCount),
             'categories' => (new TaxonomyModel($pdo))->activeCategories(),
-            'cities' => (new LocationModel($pdo))->activeCities(),
-            'localities' => (new LocationModel($pdo))->activeLocalities(),
+            'countries' => $locBundle['countries'],
+            'states' => $locBundle['states'],
+            'cities' => $locBundle['cities'],
+            'localities' => $locBundle['localities'],
+            'defaultCountryId' => $locBundle['default_country_id'],
             'errors' => is_array($errors) ? $errors : [],
         ], 'layouts/dashboard');
 
@@ -180,6 +184,7 @@ final class ProfileController
         $errors = Session::get('_form_errors', []);
         Session::forget('_form_errors');
 
+        $locBundle = (new LocationModel($pdo))->hierarchyBundle();
         $html = View::render('creator/profile', [
             'pageTitle' => 'Creator Profile & Onboarding — COLLABZA',
             'currentPath' => '/creator/profile',
@@ -193,17 +198,12 @@ final class ProfileController
             'completion' => ProfileModel::calculateCompletion($profile, 'creator', $portfolioCount, $socialCount),
             'categories' => $taxonomy->activeCategories(),
             'subcategories' => $taxonomy->activeSubcategories(),
-            'cities' => (new LocationModel($pdo))->activeCities(),
-            'localities' => (new LocationModel($pdo))->activeLocalities(),
-            'creatorTypes' => [
-                'influencer' => 'Influencer / Content Creator',
-                'designer' => 'Graphic Designer',
-                'photographer' => 'Photographer',
-                'videographer' => 'Videographer / Editor',
-                'production_team' => 'Production Team',
-                'agency' => 'Creative Agency',
-                'other' => 'Other Creative Professional',
-            ],
+            'countries' => $locBundle['countries'],
+            'states' => $locBundle['states'],
+            'cities' => $locBundle['cities'],
+            'localities' => $locBundle['localities'],
+            'defaultCountryId' => $locBundle['default_country_id'],
+            'creatorTypes' => TaxonomyModel::creatorTypes(),
             'errors' => is_array($errors) ? $errors : [],
         ], 'layouts/dashboard');
 
@@ -230,7 +230,7 @@ final class ProfileController
         $validator->validate($input, [
             'display_name' => 'required|min:2|max:150',
             'tagline' => 'max:191',
-            'account_type' => 'required|in:influencer,designer,photographer,videographer,production_team,agency,other',
+            'account_type' => 'required|in:' . implode(',', array_keys(TaxonomyModel::creatorTypes())),
             'category_id' => 'integer',
             'subcategory_id' => 'integer',
             'city_id' => 'required|integer',

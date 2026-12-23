@@ -62,6 +62,7 @@ use App\Services\CustomServiceRequestService;
 use App\Services\FollowerService;
 use App\Services\GujaratCityService;
 use App\Services\HtmlSanitizerService;
+use App\Services\IndiaLocationCatalog;
 use App\Services\InquiryService;
 use App\Services\KycService;
 use App\Services\LeadDistributionService;
@@ -79,6 +80,7 @@ use App\Services\ProfileAnalyticsService;
 use App\Services\ProfilePrivacyService;
 use App\Services\QuotationService;
 use App\Services\RankingCalculationService;
+use App\Services\RecommendationService;
 use App\Services\RequirementService;
 use App\Services\ReviewService;
 use App\Services\TerritoryAssignmentService;
@@ -339,13 +341,13 @@ $validRoutePaths = [
     '/brand/dashboard', '/brand/profile', '/brand/portfolio', '/brand/portfolio/store', '/brand/links', '/brand/links/store', '/brand/privacy',
     '/brand/requirements', '/brand/requirements/create', '/brand/requirements/store',
     '/creator/dashboard', '/creator/profile', '/creator/portfolio', '/creator/portfolio/store', '/creator/links', '/creator/links/store', '/creator/privacy',
-    '/creator/membership', '/creator/membership/pay', '/creator/kyc', '/creator/rankings', '/creator/leads', '/creator/quotations',
+    '/creator/membership', '/creator/membership/pay', '/creator/kyc', '/creator/rankings', '/creator/leads', '/creator/recommendations', '/creator/quotations',
     '/conversations',
     '/followers', '/following', '/reviews', '/notifications', '/notifications/read-all', '/analytics',
     '/admin/dashboard', '/admin/packages', '/admin/packages/store', '/admin/memberships', '/admin/payments', '/admin/payment-settings', '/admin/kyc',
     '/admin/ranking-tiers', '/admin/ranking-tiers/store', '/admin/ranking-settings', '/admin/rankings', '/admin/rankings/recalculate', '/admin/rankings/override',
     '/admin/distribution-settings', '/admin/distribution/trigger', '/admin/lead-analytics',
-    '/admin/requirements', '/admin/collaboration-analytics',
+    '/admin/requirements', '/admin/recommendations', '/admin/collaboration-analytics',
     '/admin/reviews', '/admin/engagement',
     '/admin/users', '/admin/brands', '/admin/creators', '/admin/admins', '/admin/admins/store', '/admin/roles', '/admin/roles/store',
     '/admin/quotations', '/admin/conversations', '/admin/followers', '/admin/notifications',
@@ -368,12 +370,15 @@ $validRoutePaths = [
     '/media/payment-qr',
     '/health', '/favicon.ico', '/favicon.svg',
 ];
-$validPrefixes = ['/creators/', '/brands/', '/blog/', '/support/ticket/', '/dashboard/support/', '/private/support/', '/private/inquiries/', '/brand/requirements/', '/brand/quotations/', '/creator/membership/pay/', '/creator/leads/', '/creator/quotations/', '/conversations/', '/follow/', '/unfollow/', '/follow-requests/', '/followers/', '/collaborations/', '/reviews/', '/notifications/', '/private/payments/', '/private/kyc/', '/private/requirements/', '/admin/payments/', '/admin/kyc/', '/admin/packages/', '/admin/ranking-tiers/', '/admin/rankings/', '/admin/requirements/', '/admin/reviews/', '/admin/users/', '/admin/admins/', '/admin/roles/', '/admin/conversations/', '/admin/categories/', '/admin/subcategories/', '/admin/custom-services/', '/admin/portfolio-config/', '/admin/locations/', '/admin/cities/', '/admin/partners/', '/admin/support/', '/admin/inquiries/', '/admin/cms/', '/admin/blogs/'];
+$validPrefixes = ['/creators/', '/brands/', '/briefs/', '/blog/', '/support/ticket/', '/dashboard/support/', '/private/support/', '/private/inquiries/', '/brand/requirements/', '/brand/quotations/', '/creator/membership/pay/', '/creator/leads/', '/creator/recommendations/', '/creator/quotations/', '/conversations/', '/follow/', '/unfollow/', '/follow-requests/', '/followers/', '/collaborations/', '/reviews/', '/notifications/', '/private/payments/', '/private/kyc/', '/private/requirements/', '/admin/payments/', '/admin/kyc/', '/admin/packages/', '/admin/ranking-tiers/', '/admin/rankings/', '/admin/requirements/', '/admin/recommendations/', '/admin/reviews/', '/admin/users/', '/admin/admins/', '/admin/roles/', '/admin/conversations/', '/admin/categories/', '/admin/subcategories/', '/admin/custom-services/', '/admin/portfolio-config/', '/admin/locations/', '/admin/cities/', '/admin/partners/', '/admin/support/', '/admin/inquiries/', '/admin/cms/', '/admin/blogs/'];
 $viewSmokeCases = [
     ['public/home', ['currentPath' => '/', 'categories' => [], 'featuredCreators' => [], 'packages' => []], 'layouts/main'],
     ['public/legal', ['currentPath' => '/terms', 'doc' => ['title' => 'Terms & Conditions', 'subtitle' => 'Sub', 'body_html' => '<p>Terms</p>'], 'version' => 'v1.0', 'effectiveDate' => 'Pending Owner Review'], 'layouts/main'],
     ['public/blog_index', ['currentPath' => '/blog', 'filters' => [], 'categories' => [], 'featured' => [], 'posts' => [], 'total' => 0, 'page' => 1, 'pages' => 1], 'layouts/main'],
     ['public/blog_detail', ['currentPath' => '/blog', 'post' => ['id' => 1, 'slug' => 'sample', 'title' => 'Sample', 'author_name' => 'Team', 'content_html' => '<p>Body</p>'], 'articleUrl' => 'http://127.0.0.1:8080/blog/sample', 'related' => []], 'layouts/main'],
+    ['public/brief_detail', ['currentPath' => '/requirements', 'brief' => ['id' => 1, 'slug' => 'sample-brief', 'title' => 'Sample Brief', 'status' => 'open', 'brand_name' => 'Brand', 'brand_verified' => 1, 'category_name' => 'Photography', 'creators_needed' => 2, 'description' => 'Sample', 'service_groups' => []], 'budget' => 'INR 25,000', 'briefPath' => '/briefs/sample-brief', 'currentUser' => null, 'eligibleCreators' => []], 'layouts/main'],
+    ['creator/recommendations', ['currentPath' => '/creator/recommendations', 'user' => ['role' => 'creator'], 'profile' => ['username' => 'creator'], 'recommendations' => []], 'layouts/dashboard'],
+    ['admin/recommendations', ['currentPath' => '/admin/recommendations', 'user' => ['full_name' => 'Admin', 'role' => 'superadmin', 'admin_permissions' => ['*']], 'profile' => [], 'statusFilter' => '', 'recommendations' => []], 'layouts/dashboard'],
     ['public/cities', ['currentPath' => '/cities', 'search' => '', 'cities' => []], 'layouts/main'],
     ['public/contact', ['currentPath' => '/contact', 'authUser' => null, 'registeredCityName' => '', 'profileCityId' => 0, 'inquiryTypes' => InquiryService::INQUIRY_TYPES, 'userTypes' => InquiryService::USER_TYPES, 'supportCategories' => [], 'supportPriorities' => SupportService::PRIORITIES, 'supportModules' => SupportService::RELATED_MODULES, 'supportGuestRoles' => SupportService::GUEST_ROLES, 'cities' => [], 'createdTicketNotice' => null], 'layouts/main'],
     ['public/support_landing', ['currentPath' => '/support', 'categories' => []], 'layouts/main'],
@@ -2650,6 +2655,282 @@ if (in_array('--mysql', $argv ?? [], true)) {
             str_contains($contactPageHtml, '/contact/support'),
             'Phase 12.1: General inquiry persists user_type/mobile/replied status, blocks honeypot spam, Contact renders dual forms, and AdminDashboard aggregates live metrics'
         );
+
+        // =====================================================================
+        // 8. Phase 13 Consolidated Implementation Tests
+        // =====================================================================
+        $p13Suf = strtoupper(substr(bin2hex(random_bytes(3)), 0, 6));
+        $p13CleanupUsers = [];
+        $p13CleanupReqs = [];
+        $p13RestoreCities = [];
+        try {
+            $locModel13 = new LocationModel($mysqlPdo);
+            $indiaCatalog = IndiaLocationCatalog::statesAndCities();
+            $dbStates = $locModel13->activeStates();
+            $dbCities = $locModel13->activeCities();
+            assertTrue(
+                count($indiaCatalog) === 36 &&
+                count($dbStates) >= 36 &&
+                count($dbCities) >= 250,
+                'Phase 13: All 36 Indian States/UTs and 250+ normalized cities exist in locations master'
+            );
+
+            // Dependent hierarchy bundle defaults to India with parent-mapped cities
+            $bundle13 = $locModel13->hierarchyBundle();
+            assertTrue(
+                !empty($bundle13['default_country_id']) &&
+                count($bundle13['states']) >= 36 &&
+                count($bundle13['cities']) >= 250,
+                'Phase 13: LocationModel::hierarchyBundle returns India default + full State->City hierarchy'
+            );
+
+            // Contact Us segmented switch + preserves forms + removes Section A / B & Direct to Superadmin dev labels
+            $contact13Html = View::render('public/contact', [
+                'currentPath' => '/contact',
+                'authUser' => null,
+                'registeredCityName' => '',
+                'profileCityId' => 0,
+                'inquiryTypes' => InquiryService::INQUIRY_TYPES,
+                'userTypes' => InquiryService::USER_TYPES,
+                'supportCategories' => $supSvc->categories(true),
+                'supportPriorities' => SupportService::PRIORITIES,
+                'supportModules' => SupportService::RELATED_MODULES,
+                'supportGuestRoles' => SupportService::GUEST_ROLES,
+                'cities' => $dbCities,
+                'locationHierarchy' => $bundle13,
+                'createdTicketNotice' => null,
+            ], 'layouts/main');
+            assertTrue(
+                str_contains($contact13Html, 'data-contact-tab="inquiry"') &&
+                str_contains($contact13Html, 'data-contact-tab="support"') &&
+                !str_contains($contact13Html, 'Section A') &&
+                !str_contains($contact13Html, 'Section B') &&
+                !str_contains($contact13Html, 'Direct to Superadmin'),
+                'Phase 13: Contact Us renders two-option segmented switch and removes internal Section A/B & Direct to Superadmin labels'
+            );
+
+            // Header Home, SVG Theme Switcher & 4-Column Desktop Footer + TDC attribution
+            $nav13 = View::render('partials/navbar', ['currentPath' => '/'], null);
+            $foot13 = View::render('partials/footer', [], null);
+            assertTrue(
+                str_contains($nav13, '>Home</a>') &&
+                str_contains($nav13, 'theme-icon-btn') &&
+                str_contains($nav13, '<svg') &&
+                !str_contains($nav13, '>Dark</button>') &&
+                str_contains($foot13, 'footer-cols-4') &&
+                str_contains($foot13, 'footer-brand-bar') &&
+                str_contains($foot13, 'Platform Trust'),
+                'Phase 13: Navbar includes Home & SVG theme switcher; Footer uses 4 horizontal columns with About bar'
+            );
+
+            // Expanded creator roles (Model & Food Blogger) + discovery filtering + Public City Directory active-only/member-count-only rule
+            $mahStateId = (int) ($mysqlPdo->query("SELECT `id` FROM `locations` WHERE `type` = 'state' AND `name` = 'Maharashtra' LIMIT 1")->fetchColumn() ?: 0);
+            $puneCityId = (int) ($mysqlPdo->query("SELECT `id` FROM `locations` WHERE `type` = 'city' AND `name` = 'Pune' LIMIT 1")->fetchColumn() ?: $city1);
+            $emptyStateCityId = (int) ($mysqlPdo->query("SELECT `id` FROM `locations` WHERE `type` = 'city' AND `id` NOT IN ({$puneCityId}, {$city1}, {$city2}) ORDER BY `id` DESC LIMIT 1")->fetchColumn() ?: 0);
+            foreach ([$puneCityId, $emptyStateCityId] as $rcid) {
+                if ($rcid > 0) {
+                    $p13RestoreCities[$rcid] = (int) ($mysqlPdo->query("SELECT `is_acquired` FROM `locations` WHERE `id` = {$rcid} LIMIT 1")->fetchColumn() ?: 0);
+                    $citySvc->setAcquisition($superIdFull, $rcid, true);
+                }
+            }
+
+            $uBrand13 = $uModelFull->registerBrand([
+                'full_name' => 'Phase13 Brand ' . $p13Suf,
+                'display_name' => 'Studio Brand ' . $p13Suf,
+                'email' => 'p13_brand_' . strtolower($p13Suf) . '@collabza.local',
+                'mobile_number' => '9191' . random_int(100000, 999999),
+                'password' => 'Pass12345',
+                'category_id' => $catIdFull,
+                'state_id' => $mahStateId > 0 ? $mahStateId : null,
+                'city_id' => $puneCityId,
+                'terms_version' => $versBefore['terms_version'],
+                'privacy_version' => $versBefore['privacy_version'],
+                'marketing_consent' => 0,
+            ]);
+            $p13CleanupUsers[] = $uBrand13;
+
+            $uModelCreator = $uModelFull->registerCreator([
+                'full_name' => 'Ananya Model ' . $p13Suf,
+                'display_name' => 'Ananya ' . $p13Suf,
+                'email' => 'p13_model_' . strtolower($p13Suf) . '@collabza.local',
+                'mobile_number' => '9292' . random_int(100000, 999999),
+                'password' => 'Pass12345',
+                'category_id' => $catIdFull,
+                'state_id' => $mahStateId > 0 ? $mahStateId : null,
+                'city_id' => $puneCityId,
+                'bio' => 'Editorial fashion and commercial model',
+                'terms_version' => $versBefore['terms_version'],
+                'privacy_version' => $versBefore['privacy_version'],
+                'marketing_consent' => 0,
+            ], 'model');
+            $p13CleanupUsers[] = $uModelCreator;
+
+            $uFoodBlogger = $uModelFull->registerCreator([
+                'full_name' => 'Rohan FoodBlogger ' . $p13Suf,
+                'display_name' => 'Rohan Eats ' . $p13Suf,
+                'email' => 'p13_food_' . strtolower($p13Suf) . '@collabza.local',
+                'mobile_number' => '9392' . random_int(100000, 999999),
+                'password' => 'Pass12345',
+                'category_id' => $catIdFull,
+                'state_id' => $mahStateId > 0 ? $mahStateId : null,
+                'city_id' => $puneCityId,
+                'bio' => 'Pune restaurant reviews & street food reels',
+                'terms_version' => $versBefore['terms_version'],
+                'privacy_version' => $versBefore['privacy_version'],
+                'marketing_consent' => 0,
+            ], 'food_blogger');
+            $p13CleanupUsers[] = $uFoodBlogger;
+
+            $uHiddenCreator = $uModelFull->registerCreator([
+                'full_name' => 'Hidden Talent ' . $p13Suf,
+                'display_name' => 'Hidden ' . $p13Suf,
+                'email' => 'p13_hidden_' . strtolower($p13Suf) . '@collabza.local',
+                'mobile_number' => '9492' . random_int(100000, 999999),
+                'password' => 'Pass12345',
+                'category_id' => $catIdFull,
+                'state_id' => $mahStateId > 0 ? $mahStateId : null,
+                'city_id' => $puneCityId,
+                'bio' => 'Hidden account for privacy test',
+                'terms_version' => $versBefore['terms_version'],
+                'privacy_version' => $versBefore['privacy_version'],
+                'marketing_consent' => 0,
+            ], 'creator');
+            $p13CleanupUsers[] = $uHiddenCreator;
+            $mysqlPdo->prepare("UPDATE `profiles` SET `privacy_level` = 'private' WHERE `user_id` = :uid")->execute([':uid' => $uHiddenCreator]);
+
+            $profModel13 = new ProfileModel($mysqlPdo);
+            $foundModels = array_column($profModel13->searchPublicCreators(['type' => 'model', 'q' => $p13Suf]), 'user_id');
+            $foundFood = array_column($profModel13->searchPublicCreators(['type' => 'food_blogger', 'q' => $p13Suf]), 'user_id');
+            assertTrue(
+                in_array($uModelCreator, array_map('intval', $foundModels), true) &&
+                !in_array($uFoodBlogger, array_map('intval', $foundModels), true) &&
+                in_array($uFoodBlogger, array_map('intval', $foundFood), true) &&
+                !in_array($uModelCreator, array_map('intval', $foundFood), true),
+                'Phase 13: Creator discovery supports distinct Model & Food Blogger filters accurately'
+            );
+
+            // India public city directory shows Pune (with real distinct Model + Food Blogger + Brand counts) and hides acquired empty city
+            $indiaPubCities = $citySvc->publicDirectory('', $mahStateId);
+            $puneCard = null;
+            $emptyShown = false;
+            foreach ($indiaPubCities as $cd) {
+                if ((int) $cd['id'] === $puneCityId) {
+                    $puneCard = $cd;
+                }
+                if ((int) $cd['id'] === $emptyStateCityId) {
+                    $emptyShown = true;
+                }
+            }
+            assertTrue(
+                $puneCard !== null &&
+                !$emptyShown &&
+                (int) $puneCard['models_count'] >= 1 &&
+                (int) $puneCard['food_bloggers_count'] >= 1 &&
+                (int) $puneCard['brands_count'] >= 1 &&
+                (int) $puneCard['total_members_count'] >= 3,
+                'Phase 13: Public /cities displays acquired Indian cities with real distinct role counts and hides cities with 0 members'
+            );
+
+            // Public Brief Detail (/briefs/{slug}) + Draft/Closed Exclusion + Sitemap
+            $reqModel13 = new RequirementModel($mysqlPdo);
+            $openReqId = $reqModel13->create([
+                'brand_id' => $uBrand13,
+                'title' => 'Mumbai & Pune Editorial Shoot ' . $p13Suf,
+                'category_id' => $catIdFull,
+                'state_id' => $mahStateId > 0 ? $mahStateId : null,
+                'city_id' => $puneCityId,
+                'creators_needed' => 2,
+                'budget_min' => 25000,
+                'budget_max' => 40000,
+                'description' => 'Seeking fashion models and creators for seasonal lookbook.',
+                'status' => 'open',
+            ]);
+            $p13CleanupReqs[] = $openReqId;
+            $openReq = $reqModel13->findById($openReqId);
+
+            $draftReqId = $reqModel13->create([
+                'brand_id' => $uBrand13,
+                'title' => 'Private Draft Brief ' . $p13Suf,
+                'category_id' => $catIdFull,
+                'city_id' => $puneCityId,
+                'description' => 'Not approved yet.',
+                'status' => 'draft',
+            ]);
+            $p13CleanupReqs[] = $draftReqId;
+            $draftReq = $reqModel13->findById($draftReqId);
+
+            $sitemapEntries = (new BlogService($mysqlPdo))->sitemapEntries('https://crisp-indigo-locust-74.hostingersite.com');
+            $sitemapLocs = array_column($sitemapEntries, 'loc');
+            assertTrue(
+                $reqModel13->findPublicBySlug((string) $openReq['slug']) !== null &&
+                $reqModel13->findPublicBySlug((string) $draftReq['slug']) === null &&
+                in_array('https://crisp-indigo-locust-74.hostingersite.com/briefs/' . rawurlencode((string) $openReq['slug']), $sitemapLocs, true) &&
+                !in_array('https://crisp-indigo-locust-74.hostingersite.com/briefs/' . rawurlencode((string) $draftReq['slug']), $sitemapLocs, true),
+                'Phase 13: Public /briefs/{slug} & /sitemap.xml expose open briefs only and block draft/closed briefs'
+            );
+
+            // Recommend a Creator End-to-End (Success, Notification, Creator Inbox, Mark Viewed, Duplicate/Self/Hidden/Draft Guards, No Auto-Quote, Admin Oversight)
+            $recSvc = new RecommendationService($mysqlPdo);
+            $recCreated = $recSvc->recommendCreator($openReqId, $uFoodBlogger, $uModelCreator, 'Great fashion portfolio for this shoot!');
+            $recDupBlocked = false;
+            try {
+                $recSvc->recommendCreator($openReqId, $uFoodBlogger, $uModelCreator, 'Duplicate');
+            } catch (RuntimeException) {
+                $recDupBlocked = true;
+            }
+            $recSelfBlocked = false;
+            try {
+                $recSvc->recommendCreator($openReqId, $uModelCreator, $uModelCreator, 'Self');
+            } catch (RuntimeException) {
+                $recSelfBlocked = true;
+            }
+            $recHiddenBlocked = false;
+            try {
+                $recSvc->recommendCreator($openReqId, $uFoodBlogger, $uHiddenCreator, 'Hidden');
+            } catch (RuntimeException) {
+                $recHiddenBlocked = true;
+            }
+            $recDraftBlocked = false;
+            try {
+                $recSvc->recommendCreator($draftReqId, $uFoodBlogger, $uModelCreator, 'Draft brief');
+            } catch (RuntimeException) {
+                $recDraftBlocked = true;
+            }
+
+            $creatorRecsBefore = $recSvc->forCreator($uModelCreator);
+            $recSvc->updateCreatorStatus($recCreated['id'], $uModelCreator, 'viewed');
+            $creatorRecsAfter = $recSvc->forCreator($uModelCreator);
+            $notifStmt = $mysqlPdo->prepare("SELECT `title` FROM `notifications` WHERE `user_id` = :uid AND `type` = 'creator_recommendation' ORDER BY `id` DESC LIMIT 1");
+            $notifStmt->execute([':uid' => $uModelCreator]);
+            $notifTitle = (string) ($notifStmt->fetchColumn() ?: '');
+            $autoQuoteCount = (int) $mysqlPdo->query("SELECT COUNT(*) FROM `quotations` WHERE `requirement_id` = {$openReqId} AND `creator_id` = {$uModelCreator}")->fetchColumn();
+            $adminRecList = $recSvc->listForAdmin();
+
+            assertTrue(
+                $recCreated['id'] > 0 &&
+                $recDupBlocked &&
+                $recSelfBlocked &&
+                $recHiddenBlocked &&
+                $recDraftBlocked &&
+                count($creatorRecsBefore) >= 1 &&
+                ($creatorRecsAfter[0]['status'] ?? '') === 'viewed' &&
+                $notifTitle === 'You have been recommended for a collaboration opportunity' &&
+                $autoQuoteCount === 0 &&
+                count($adminRecList) >= 1,
+                'Phase 13: Creator recommendation creates notification & inbox item, enforces duplicate/self/hidden/draft guards, avoids auto-quotation, and works in admin oversight'
+            );
+        } finally {
+            foreach ($p13CleanupReqs as $rid) {
+                $mysqlPdo->prepare("DELETE FROM `requirements` WHERE `id` = :id")->execute([':id' => $rid]);
+            }
+            foreach ($p13CleanupUsers as $uid) {
+                $mysqlPdo->prepare("DELETE FROM `users` WHERE `id` = :id")->execute([':id' => $uid]);
+            }
+            foreach ($p13RestoreCities as $cidRestore => $origVal) {
+                $mysqlPdo->prepare("UPDATE `locations` SET `is_acquired` = :v WHERE `id` = :id")
+                    ->execute([':v' => $origVal, ':id' => $cidRestore]);
+            }
+        }
     } finally {
         foreach ($restoreCityAcq as $cidRestore => $origVal) {
             $mysqlPdo->prepare("UPDATE `locations` SET `is_acquired` = :v WHERE `id` = :id")

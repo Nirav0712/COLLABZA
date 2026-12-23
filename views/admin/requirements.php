@@ -1,7 +1,7 @@
 <div class="card">
     <span class="pill pill-indigo">Moderation &amp; Activation</span>
     <h1 style="margin:8px 0 4px;font-size:1.5rem;font-weight:800;">Brand Requirements Moderation</h1>
-    <p class="muted" style="margin:0;">Approve pending briefs to trigger Phase 06 staged lead distribution, or reject/request edits with mandatory reasons.</p>
+    <p class="muted" style="margin:0;">Approve pending briefs to trigger staged lead distribution, or reject/request edits with mandatory reasons.</p>
 
     <form action="<?= url('/admin/requirements') ?>" method="GET" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;">
         <input type="text" name="search" class="form-control" style="max-width:210px;" placeholder="Title or Brand..." value="<?= e((string) ($filters['search'] ?? '')) ?>">

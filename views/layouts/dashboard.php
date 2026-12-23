@@ -80,6 +80,7 @@ use App\Core\Auth;
                         <a href="<?= url('/creator/kyc') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/creator/kyc' ? 'active' : '' ?>">KYC Verification</a>
                         <a href="<?= url('/creator/rankings') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/creator/rankings' ? 'active' : '' ?>">My Rankings</a>
                         <a href="<?= url('/creator/leads') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/creator/leads' ? 'active' : '' ?>">Lead Inbox</a>
+                        <a href="<?= url('/creator/recommendations') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/creator/recommendations' ? 'active' : '' ?>">Recommendations</a>
                         <a href="<?= url('/creator/quotations') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/creator/quotations' ? 'active' : '' ?>">My Quotations</a>
                         <a href="<?= url('/conversations') ?>" class="sidebar-link <?= str_starts_with((string) ($currentPath ?? ''), '/conversations') ? 'active' : '' ?>">Conversations</a>
                         <a href="<?= url('/followers') ?>" class="sidebar-link <?= ($currentPath ?? '') === '/followers' || ($currentPath ?? '') === '/following' ? 'active' : '' ?>">Followers &amp; Following</a>
@@ -161,6 +162,7 @@ use App\Core\Auth;
                                 'items' => [
                                     ['label' => 'Brand Requirements', 'url' => '/admin/requirements', 'show' => $canPerm('requirements.manage', 'requirements.view'), 'active' => ($cur === '/admin/requirements' && ($qParams['status'] ?? '') !== 'pending_review') || (str_starts_with($cur, '/admin/requirements/') && $cur !== '/admin/requirements')],
                                     ['label' => 'Requirement Moderation', 'url' => '/admin/requirements?status=pending_review', 'show' => $canPerm('requirements.manage', 'requirements.view'), 'active' => $cur === '/admin/requirements' && ($qParams['status'] ?? '') === 'pending_review'],
+                                    ['label' => 'Creator Recommendations', 'url' => '/admin/recommendations', 'show' => $canPerm('requirements.manage', 'requirements.view'), 'active' => $cur === '/admin/recommendations'],
                                     ['label' => 'Quotations', 'url' => '/admin/quotations', 'show' => $canPerm('quotations.view'), 'active' => $cur === '/admin/quotations'],
                                     ['label' => 'Conversations', 'url' => '/admin/conversations', 'show' => $canPerm('conversations.view_metadata'), 'active' => $cur === '/admin/conversations'],
                                     ['label' => 'Lead Distribution', 'url' => '/admin/distribution-settings', 'show' => $canPerm('leads.manage', 'distribution.view'), 'active' => $cur === '/admin/distribution-settings'],
@@ -188,7 +190,7 @@ use App\Core\Auth;
                                     ['label' => 'Add Partner', 'url' => '/admin/partners/create', 'show' => $canPerm('partners.manage'), 'active' => $cur === '/admin/partners/create'],
                                     ['label' => 'Partner Staff', 'url' => '/admin/partner-staff', 'show' => $canPerm('partner_staff.manage'), 'active' => $cur === '/admin/partner-staff'],
                                     ['label' => 'Territory Management', 'url' => '/admin/territories', 'show' => $canPerm('territories.manage'), 'active' => $cur === '/admin/territories'],
-                                    ['label' => 'Gujarat Cities & Acquisition', 'url' => '/admin/cities', 'show' => $canPerm('locations.view'), 'active' => $cur === '/admin/cities'],
+                                    ['label' => 'Acquired Cities & Coverage', 'url' => '/admin/cities', 'show' => $canPerm('locations.view'), 'active' => $cur === '/admin/cities'],
                                     ['label' => 'Countries / States / Cities', 'url' => '/admin/locations?type=city', 'show' => $canPerm('locations.view'), 'active' => $cur === '/admin/locations' && ($qParams['type'] ?? '') !== ''],
                                     ['label' => 'Location Management', 'url' => '/admin/locations', 'show' => $canPerm('locations.view'), 'active' => $cur === '/admin/locations' && ($qParams['type'] ?? '') === ''],
                                 ],

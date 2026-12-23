@@ -49,12 +49,16 @@ final class AuthController
         $errors = Session::get('_form_errors', []);
         Session::forget('_form_errors');
 
+        $locBundle = (new LocationModel($pdo))->hierarchyBundle();
         $html = View::render('auth/register_brand', [
             'pageTitle' => 'Brand Registration (Free) — COLLABZA',
             'currentPath' => '/register/brand',
             'categories' => (new TaxonomyModel($pdo))->activeCategories(),
-            'cities' => (new LocationModel($pdo))->activeCities(),
-            'localities' => (new LocationModel($pdo))->activeLocalities(),
+            'countries' => $locBundle['countries'],
+            'states' => $locBundle['states'],
+            'cities' => $locBundle['cities'],
+            'localities' => $locBundle['localities'],
+            'defaultCountryId' => $locBundle['default_country_id'],
             'errors' => is_array($errors) ? $errors : [],
         ]);
         Session::clearOldInput();
@@ -168,12 +172,16 @@ final class AuthController
         $errors = Session::get('_form_errors', []);
         Session::forget('_form_errors');
 
+        $locBundle = (new LocationModel($pdo))->hierarchyBundle();
         $html = View::render('auth/register_creator', [
             'pageTitle' => 'Creator Registration — COLLABZA',
             'currentPath' => '/register/creator',
             'categories' => (new TaxonomyModel($pdo))->activeCategories(),
-            'cities' => (new LocationModel($pdo))->activeCities(),
-            'localities' => (new LocationModel($pdo))->activeLocalities(),
+            'countries' => $locBundle['countries'],
+            'states' => $locBundle['states'],
+            'cities' => $locBundle['cities'],
+            'localities' => $locBundle['localities'],
+            'defaultCountryId' => $locBundle['default_country_id'],
             'creatorTypes' => $this->creatorAccountTypes(),
             'errors' => is_array($errors) ? $errors : [],
         ]);
@@ -200,7 +208,7 @@ final class AuthController
             'password' => 'required|min:8|max:100|password_strength',
             'password_confirmation' => 'required|matches:password',
             'category_id' => 'required|integer',
-            'account_type' => 'in:influencer,designer,photographer,videographer,production_team,agency,other',
+            'account_type' => 'in:' . implode(',', array_keys(TaxonomyModel::creatorTypes())),
             'city_id' => 'required|integer',
             'locality_id' => 'integer',
             'bio' => 'required|min:15|max:1000',
@@ -410,14 +418,6 @@ final class AuthController
      */
     private function creatorAccountTypes(): array
     {
-        return [
-            'influencer' => 'Influencer / Content Creator',
-            'designer' => 'Graphic Designer',
-            'photographer' => 'Photographer',
-            'videographer' => 'Videographer / Editor',
-            'production_team' => 'Production Team',
-            'agency' => 'Creative Agency',
-            'other' => 'Other Creative Professional',
-        ];
+        return TaxonomyModel::creatorTypes();
     }
 }

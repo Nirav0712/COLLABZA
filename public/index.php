@@ -36,8 +36,10 @@ use App\Controllers\PortfolioController;
 use App\Controllers\PrivacyController;
 use App\Controllers\PrivateFileController;
 use App\Controllers\ProfileController;
+use App\Controllers\PublicBriefController;
 use App\Controllers\PublicProfileController;
 use App\Controllers\QuotationController;
+use App\Controllers\RecommendationController;
 use App\Controllers\ReviewController;
 use App\Controllers\SocialLinkController;
 use App\Controllers\SupportController;
@@ -72,6 +74,8 @@ $router->get('/creators', [HomeController::class, 'creators']);
 $router->get('/creators/{slug}', [PublicProfileController::class, 'showCreator']);
 $router->get('/brands/{slug}', [PublicProfileController::class, 'showBrand']);
 $router->get('/requirements', [HomeController::class, 'requirements']);
+$router->get('/briefs/{slug}', [PublicBriefController::class, 'show']);
+$router->post('/briefs/{slug}/recommend', [RecommendationController::class, 'submit'], [AuthMiddleware::class, CsrfMiddleware::class]);
 $router->get('/pricing', [HomeController::class, 'pricing']);
 $router->get('/how-it-works', [HomeController::class, 'howItWorks']);
 
@@ -142,6 +146,8 @@ $router->post('/brand/quotations/{id}/{action}', [BrandRequirementController::cl
 $router->get('/creator/rankings', [CreatorRankingController::class, 'rankings'], [CreatorOnlyMiddleware::class]);
 $router->get('/creator/leads', [CreatorRankingController::class, 'leads'], [CreatorOnlyMiddleware::class]);
 $router->get('/creator/leads/{id}', [CreatorRankingController::class, 'leadDetail'], [CreatorOnlyMiddleware::class]);
+$router->get('/creator/recommendations', [RecommendationController::class, 'creatorInbox'], [CreatorOnlyMiddleware::class]);
+$router->post('/creator/recommendations/{id}/status', [RecommendationController::class, 'markCreatorStatus'], [CreatorOnlyMiddleware::class, CsrfMiddleware::class]);
 
 // Phase 07 Creator Quotations
 $router->get('/creator/quotations', [QuotationController::class, 'index'], [CreatorOnlyMiddleware::class]);
@@ -222,6 +228,8 @@ $router->get('/admin/lead-analytics', [AdminDistributionController::class, 'anal
 $router->get('/admin/requirements', [AdminRequirementController::class, 'index'], [AdminOnlyMiddleware::class, $adminPerm('requirements.manage')]);
 $router->get('/admin/requirements/{id}', [AdminRequirementController::class, 'detail'], [AdminOnlyMiddleware::class, $adminPerm('requirements.manage')]);
 $router->post('/admin/requirements/{id}/moderate', [AdminRequirementController::class, 'moderate'], [AdminOnlyMiddleware::class, $adminPerm('requirements.manage'), CsrfMiddleware::class]);
+$router->get('/admin/recommendations', [RecommendationController::class, 'adminIndex'], [AdminOnlyMiddleware::class, $adminPerm('requirements.view')]);
+$router->post('/admin/recommendations/{id}/moderate', [RecommendationController::class, 'adminModerate'], [AdminOnlyMiddleware::class, $adminPerm('requirements.manage'), CsrfMiddleware::class]);
 $router->get('/admin/collaboration-analytics', [AdminRequirementController::class, 'analytics'], [AdminOnlyMiddleware::class, $adminPerm('analytics.view')]);
 
 // Phase 08 Admin Review Moderation & Engagement Overview (RBAC Protected)

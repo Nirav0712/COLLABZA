@@ -14,7 +14,7 @@ use App\Services\GujaratCityService;
 use RuntimeException;
 
 /**
- * Superadmin City Acquisition, Partner Assignment & Gujarat Master City Controller (/admin/cities).
+ * Superadmin City Acquisition, Partner Assignment & India-Wide Master City Controller (/admin/cities).
  */
 final class AdminCitiesController
 {
@@ -22,6 +22,7 @@ final class AdminCitiesController
     {
         $filters = [
             'q' => trim((string) $request->query('q', '')),
+            'state_id' => $request->query('state_id') ? (int) $request->query('state_id') : 0,
             'status' => trim((string) $request->query('status', '')),
             'partner' => trim((string) $request->query('partner', '')),
         ];
@@ -29,13 +30,15 @@ final class AdminCitiesController
         $data = (new GujaratCityService(Bootstrap::db()))->adminCityDashboard($filters);
 
         Response::html(View::render('admin/cities', [
-            'pageTitle' => 'Gujarat Cities & Acquisition — Superadmin — COLLABZA',
+            'pageTitle' => 'City Acquisition & Directory — Admin — COLLABZA',
             'currentPath' => '/admin/cities',
             'user' => Auth::user(),
             'profile' => [],
             'filters' => $filters,
             'summary' => $data['summary'],
+            'totalFiltered' => $data['total_filtered'] ?? count($data['cities']),
             'cities' => $data['cities'],
+            'states' => $data['states'],
             'partners' => $data['partners'],
         ], 'layouts/dashboard'));
     }
@@ -43,14 +46,15 @@ final class AdminCitiesController
     public function create(Request $request): void
     {
         try {
-            (new GujaratCityService(Bootstrap::db()))->createGujaratCity(
+            (new GujaratCityService(Bootstrap::db()))->createCityInState(
                 (int) Auth::id(),
+                (int) $request->input('state_id', 0),
                 (string) $request->input('name', ''),
                 (string) $request->input('code', ''),
                 (string) $request->input('acquisition_notes', ''),
                 $request->ip()
             );
-            Session::flash('success', 'Gujarat city added to master directory (set to Not Acquired by default).');
+            Session::flash('success', 'City added to master directory (set to Not Acquired by default).');
         } catch (RuntimeException $e) {
             Session::flash('error', $e->getMessage());
         }
@@ -74,8 +78,8 @@ final class AdminCitiesController
             Session::flash(
                 'success',
                 $acquire
-                    ? 'City marked as Acquired/Active and published to the public directory.'
-                    : 'City deactivated from public directory (all historical users, memberships & tickets preserved).'
+                    ? 'City marked as Acquired and Active.'
+                    : 'City deactivated from the public directory (all historical users, memberships & tickets preserved).'
             );
         } catch (RuntimeException $e) {
             Session::flash('error', $e->getMessage());
@@ -116,7 +120,7 @@ final class AdminCitiesController
                 $reason,
                 $request->ip()
             );
-            Session::flash('success', $partnerId ? 'Support partner assigned to city.' : 'City support partner unassigned (tickets fall back to Superadmin).');
+            Session::flash('success', $partnerId ? 'Support partner assigned to city.' : 'Support partner unassigned for this city.');
         } catch (RuntimeException $e) {
             Session::flash('error', $e->getMessage());
         }

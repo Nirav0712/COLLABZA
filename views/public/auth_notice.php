@@ -7,7 +7,7 @@
                 <?= $isRegister ? 'Create Your COLLABZA Account' : 'Sign In to COLLABZA' ?>
             </h1>
             <p class="muted" style="margin-bottom:22px;">
-                Selected track: <strong><?= e(ucfirst($role ?? 'creator')) ?></strong>. Full registration, password hashing, CSRF-protected login, password reset, and profile onboarding will be implemented in <strong>Phase 03</strong>.
+                Selected track: <strong><?= e(ucfirst($role ?? 'creator')) ?></strong>. Use our live registration and login workflows to access your dashboard, portfolio, and campaign tools.
             </p>
             <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;">
                 <a href="<?= url('/') ?>" class="btn btn-primary">Back to Homepage</a>

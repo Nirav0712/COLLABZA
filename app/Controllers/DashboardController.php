@@ -23,6 +23,7 @@ use App\Models\SocialLinkModel;
 use App\Models\VerificationModel;
 use App\Services\AdminDashboardService;
 use App\Services\MembershipService;
+use App\Services\RecommendationService;
 
 /**
  * Authenticated role-specific dashboards for Brands, Creators, and Admins.
@@ -98,6 +99,8 @@ final class DashboardController
             'privacy' => $privacy,
             'creatorRankings' => (new RankingModel($pdo))->forCreator($userId),
             'leadCount' => count((new LeadDistributionModel($pdo))->forCreator($userId, 'all')),
+            'recommendationCount' => (new RecommendationService($pdo))->countPendingForCreator($userId),
+            'recentRecommendations' => (new RecommendationService($pdo))->forCreator($userId, 3),
         ], 'layouts/dashboard');
 
         Response::html($html);

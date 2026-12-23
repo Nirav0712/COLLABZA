@@ -1,23 +1,29 @@
 <?php
 $isLoggedIn = !empty($authUser) && !empty($authUser['id']);
 $oldSection = old('form_section', '');
+$activeTab = $oldSection === 'support' || !empty($createdTicketNotice) || (($initialTab ?? 'inquiry') === 'support')
+    ? 'support'
+    : 'inquiry';
+
+$cHero = ($cms ?? [])['hero'] ?? [];
+$userTypes = $userTypes ?? \App\Services\InquiryService::USER_TYPES;
+$supportCategories = $supportCategories ?? [];
+$supportPriorities = $supportPriorities ?? \App\Services\SupportService::PRIORITIES;
+$supportGuestRoles = $supportGuestRoles ?? \App\Services\SupportService::GUEST_ROLES;
 ?>
 <section class="page-header">
-    <div class="container">
-        <span class="pill pill-indigo">Confidential Platform Communication</span>
-        <h1>Contact Us</h1>
-        <p>Choose the right channel below so your message reaches the right team immediately. Direct emails and phone numbers are never shared publicly for member privacy.</p>
-        <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:14px;">
-            <a href="<?= url('/contact#general-inquiry') ?>" class="btn btn-outline btn-sm">Section A: General Inquiry &amp; Partnerships</a>
-            <a href="<?= url('/contact#support-ticket') ?>" class="btn btn-primary btn-sm">Section B: Account &amp; Technical Support Ticket</a>
-            <a href="<?= url('/cities') ?>" class="btn btn-outline btn-sm">Explore Acquired Gujarat Cities</a>
-        </div>
+    <div class="container" style="max-width:840px;text-align:center;">
+        <span class="pill pill-indigo"><?= e((string) ($cHero['extra']['badge'] ?? 'Get in Touch')) ?></span>
+        <h1><?= e((string) ($cHero['title'] ?? 'Contact COLLABZA')) ?></h1>
+        <p style="margin:0 auto;max-width:640px;">
+            <?= e((string) ($cHero['subtitle'] ?? 'Reach our partnership desk for business inquiries or open an account and technical support ticket. Direct phone numbers and emails stay private to protect our community.')) ?>
+        </p>
     </div>
 </section>
 
 <?php if (!empty($createdTicketNotice) && is_array($createdTicketNotice)): ?>
     <section class="section" style="padding-bottom:0;">
-        <div class="container">
+        <div class="container" style="max-width:840px;">
             <div class="card" style="border:2px solid var(--brand-primary);background:rgba(40,103,232,0.06);">
                 <span class="pill pill-verified">Support Ticket Created</span>
                 <h2 style="margin:8px 0 6px;font-size:1.2rem;">Save Your Ticket Reference &amp; Verification Code</h2>
@@ -33,16 +39,34 @@ $oldSection = old('form_section', '');
 <?php endif; ?>
 
 <section class="section">
-    <div class="container">
-        <div class="grid-2" style="align-items:start;">
-            <!-- SECTION A: GENERAL INQUIRY -->
-            <div class="card" id="general-inquiry">
-                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
-                    <span class="pill pill-indigo">Section A &middot; Direct to Superadmin</span>
-                </div>
-                <h2 style="margin:0 0 6px;font-size:1.3rem;">General Inquiry Form</h2>
-                <p class="muted" style="margin:0 0 16px;font-size:0.9rem;">
-                    For business partnerships, agency collaborations, press, membership questions, or platform inquiries. Every general inquiry goes straight to COLLABZA Superadmin.
+    <div class="container" style="max-width:840px;">
+        <div style="text-align:center;">
+            <div class="contact-switch" role="tablist" aria-label="Contact Form Type">
+                <button type="button"
+                        class="contact-switch-btn <?= $activeTab === 'inquiry' ? 'is-active' : '' ?>"
+                        data-contact-tab="inquiry"
+                        role="tab"
+                        aria-selected="<?= $activeTab === 'inquiry' ? 'true' : 'false' ?>"
+                        aria-controls="panelGeneralInquiry">
+                    General Inquiry
+                </button>
+                <button type="button"
+                        class="contact-switch-btn <?= $activeTab === 'support' ? 'is-active' : '' ?>"
+                        data-contact-tab="support"
+                        role="tab"
+                        aria-selected="<?= $activeTab === 'support' ? 'true' : 'false' ?>"
+                        aria-controls="panelSupportTicket">
+                    Support Ticket
+                </button>
+            </div>
+        </div>
+
+        <div class="card">
+            <!-- PANEL 1: GENERAL INQUIRY -->
+            <div id="panelGeneralInquiry" class="contact-panel <?= $activeTab === 'inquiry' ? 'is-active' : '' ?>" data-contact-panel="inquiry" role="tabpanel" <?= $activeTab === 'inquiry' ? '' : 'hidden' ?>>
+                <h2 style="margin:0 0 6px;font-size:1.35rem;">Send a General Inquiry</h2>
+                <p class="muted" style="margin:0 0 18px;font-size:0.92rem;">
+                    For brand partnerships, creator collaborations, agency onboarding, press requests, or general platform questions.
                 </p>
 
                 <form action="<?= url('/contact/inquiry') ?>" method="POST" enctype="multipart/form-data" data-submit-loading>
@@ -66,11 +90,11 @@ $oldSection = old('form_section', '');
 
                         <div class="form-group">
                             <label class="form-label" for="inqMobile">Mobile Number (Optional)</label>
-                            <input id="inqMobile" type="tel" name="mobile_number" class="form-control" maxlength="20" value="<?= $oldSection === 'inquiry' ? old('mobile_number') : '' ?>" placeholder="+91 98XXXXXXXX (optional)">
+                            <input id="inqMobile" type="tel" name="mobile_number" class="form-control" maxlength="20" value="<?= $oldSection === 'inquiry' ? old('mobile_number') : '' ?>" placeholder="+91 98XXXXXXXX">
                         </div>
 
                         <div class="form-group">
-                            <label class="form-label" for="inqUserType">User Type <span class="req">*</span></label>
+                            <label class="form-label" for="inqUserType">I Am A <span class="req">*</span></label>
                             <select id="inqUserType" name="user_type" class="form-control" required>
                                 <?php foreach ($userTypes as $uk => $uLabel): ?>
                                     <option value="<?= e($uk) ?>" <?= ($oldSection === 'inquiry' ? old('user_type', 'brand') : 'brand') === $uk ? 'selected' : '' ?>><?= e($uLabel) ?></option>
@@ -88,41 +112,38 @@ $oldSection = old('form_section', '');
                         </div>
 
                         <div class="form-group">
-                            <label class="form-label" for="inqCity">City (Optional Reference)</label>
-                            <input id="inqCity" type="text" name="city_name" class="form-control" maxlength="120" value="<?= $oldSection === 'inquiry' ? old('city_name') : '' ?>" placeholder="e.g. Ahmedabad, Surat, Vadodara">
+                            <label class="form-label" for="inqCity">City (Optional)</label>
+                            <input id="inqCity" type="text" name="city_name" class="form-control" maxlength="120" value="<?= $oldSection === 'inquiry' ? old('city_name') : '' ?>" placeholder="e.g. Mumbai, Ahmedabad, Bengaluru">
                         </div>
 
                         <div class="form-group full">
-                            <label class="form-label" for="inqSubject">Inquiry Subject <span class="req">*</span></label>
-                            <input id="inqSubject" type="text" name="subject" class="form-control" maxlength="200" value="<?= $oldSection === 'inquiry' ? old('subject') : '' ?>" required placeholder="Brief summary of your business or partnership inquiry">
+                            <label class="form-label" for="inqSubject">Subject <span class="req">*</span></label>
+                            <input id="inqSubject" type="text" name="subject" class="form-control" maxlength="200" value="<?= $oldSection === 'inquiry' ? old('subject') : '' ?>" required placeholder="Brief summary of your inquiry">
                         </div>
 
                         <div class="form-group full">
-                            <label class="form-label" for="inqMsg">Inquiry Message <span class="req">*</span></label>
-                            <textarea id="inqMsg" name="message" class="form-control" rows="5" maxlength="4000" required placeholder="Share details so Superadmin can respond quickly..."><?= $oldSection === 'inquiry' ? old('message') : '' ?></textarea>
+                            <label class="form-label" for="inqMsg">Message <span class="req">*</span></label>
+                            <textarea id="inqMsg" name="message" class="form-control" rows="5" maxlength="4000" required placeholder="Share your questions, partnership goals, or collaboration details..."><?= $oldSection === 'inquiry' ? old('message') : '' ?></textarea>
                         </div>
 
                         <div class="form-group full">
-                            <label class="form-label" for="inqFile">Optional Attachment (JPG, PNG, or PDF up to 8 MB)</label>
+                            <label class="form-label" for="inqFile">Attachment (Optional — JPG, PNG, or PDF up to 8 MB)</label>
                             <input id="inqFile" type="file" name="attachment" class="form-control" accept="image/jpeg,image/png,application/pdf">
                         </div>
                     </div>
 
-                    <div style="margin-top:16px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;align-items:center;">
-                        <span class="muted" style="font-size:0.82rem;">Handled confidentially by Superadmin.</span>
-                        <button type="submit" class="btn btn-primary" data-loading-text="Sending Inquiry...">Submit General Inquiry</button>
+                    <div style="margin-top:18px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;align-items:center;">
+                        <a href="<?= url('/cities') ?>" class="muted" style="font-size:0.86rem;font-weight:600;">View Active Cities &rarr;</a>
+                        <button type="submit" class="btn btn-primary" data-loading-text="Sending Inquiry...">Send General Inquiry</button>
                     </div>
                 </form>
             </div>
 
-            <!-- SECTION B: SUPPORT TICKET FORM -->
-            <div class="card" id="support-ticket">
-                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
-                    <span class="pill pill-amber">Section B &middot; Smart City Support Desk</span>
-                </div>
-                <h2 style="margin:0 0 6px;font-size:1.3rem;">Support Ticket Form</h2>
-                <p class="muted" style="margin:0 0 16px;font-size:0.9rem;">
-                    For existing account, KYC, membership, payment, campaign, or technical issues. Automatically routes to your city's authorized support partner (with 24h Superadmin SLA escalation) or directly to Superadmin.
+            <!-- PANEL 2: SUPPORT TICKET -->
+            <div id="panelSupportTicket" class="contact-panel <?= $activeTab === 'support' ? 'is-active' : '' ?>" data-contact-panel="support" role="tabpanel" <?= $activeTab === 'support' ? '' : 'hidden' ?>>
+                <h2 style="margin:0 0 6px;font-size:1.35rem;">Open a Support Ticket</h2>
+                <p class="muted" style="margin:0 0 18px;font-size:0.92rem;">
+                    Need help with your account, profile, KYC verification, membership payment, brand brief, or messaging? Submit a support request and track replies securely.
                 </p>
 
                 <form action="<?= url('/contact/support') ?>" method="POST" enctype="multipart/form-data" data-submit-loading>
@@ -140,13 +161,12 @@ $oldSection = old('form_section', '');
                                 <input type="text" class="form-control" value="<?= e((string) ($authUser['full_name'] ?? $authUser['email'] ?? 'Member')) ?>" readonly>
                             </div>
                             <div class="form-group">
-                                <label class="form-label">Registered Email &amp; Role</label>
+                                <label class="form-label">Account Email &amp; Role</label>
                                 <input type="text" class="form-control" value="<?= e((string) ($authUser['email'] ?? '')) ?> (<?= e(ucfirst((string) ($authUser['role'] ?? 'member'))) ?>)" readonly>
                             </div>
                             <div class="form-group full">
                                 <span class="muted" style="font-size:0.84rem;">
-                                    Detected City: <strong><?= e($registeredCityName !== '' ? $registeredCityName : 'Unassigned / Central Queue') ?></strong>
-                                    (routing &amp; territory assignment are resolved automatically from your profile).
+                                    Registered Location: <strong><?= e($registeredCityName !== '' ? $registeredCityName : 'Central Support') ?></strong>
                                 </span>
                             </div>
                         <?php else: ?>
@@ -166,17 +186,20 @@ $oldSection = old('form_section', '');
                                     <?php endforeach; ?>
                                 </select>
                             </div>
-                            <div class="form-group">
-                                <label class="form-label" for="supGuestCity">City (For Support Routing)</label>
-                                <select id="supGuestCity" name="city_id" class="form-control">
-                                    <option value="">Outside Listed Cities / Unsure (Superadmin)</option>
-                                    <?php foreach ($cities as $c): ?>
-                                        <option value="<?= (int) $c['id'] ?>" <?= ($oldSection === 'support' && (int) old('city_id') === (int) $c['id']) ? 'selected' : '' ?>>
-                                            <?= e((string) $c['name']) ?><?= !empty($c['state_name']) ? ' (' . e((string) $c['state_name']) . ')' : '' ?>
-                                        </option>
-                                    <?php endforeach; ?>
-                                </select>
-                            </div>
+                            <?php
+                            $locCountries = $countries ?? [];
+                            $locStates = $states ?? [];
+                            $locCities = $cities ?? [];
+                            $locLocalities = [];
+                            $locDefaultCountryId = $defaultCountryId ?? 0;
+                            $selectedCountryId = $oldSection === 'support' ? old('country_id', '') : '';
+                            $selectedStateId = $oldSection === 'support' ? old('state_id', '') : '';
+                            $selectedCityId = $oldSection === 'support' ? old('city_id', '') : '';
+                            $showLocalitySelect = false;
+                            $cityRequired = false;
+                            $locIdPrefix = 'supGuestLoc';
+                            require dirname(__DIR__) . '/partials/dependent_location_selects.php';
+                            ?>
                         <?php endif; ?>
 
                         <div class="form-group">
@@ -209,18 +232,18 @@ $oldSection = old('form_section', '');
                         </div>
 
                         <div class="form-group full">
-                            <label class="form-label" for="supFile">Optional Screenshot / Attachment (JPG, PNG, or PDF up to 8 MB)</label>
+                            <label class="form-label" for="supFile">Screenshot / Document (Optional — JPG, PNG, or PDF up to 8 MB)</label>
                             <input id="supFile" type="file" name="attachment" class="form-control" accept="image/jpeg,image/png,application/pdf">
                         </div>
                     </div>
 
-                    <div style="margin-top:16px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;align-items:center;">
+                    <div style="margin-top:18px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;align-items:center;">
                         <?php if ($isLoggedIn): ?>
-                            <a href="<?= url('/dashboard/support') ?>" class="muted" style="font-size:0.84rem;font-weight:600;">View My Existing Tickets &rarr;</a>
+                            <a href="<?= url('/dashboard/support') ?>" class="muted" style="font-size:0.86rem;font-weight:600;">View My Support Tickets &rarr;</a>
                         <?php else: ?>
-                            <a href="<?= url('/support') ?>" class="muted" style="font-size:0.84rem;font-weight:600;">Already have a Ticket Ref? Track Ticket &rarr;</a>
+                            <a href="<?= url('/support') ?>" class="muted" style="font-size:0.86rem;font-weight:600;">Already have a Ticket Reference? Check Ticket Status &rarr;</a>
                         <?php endif; ?>
-                        <button type="submit" class="btn btn-primary" data-loading-text="Creating Ticket...">Create Support Ticket</button>
+                        <button type="submit" class="btn btn-primary" data-loading-text="Submitting Ticket...">Submit Support Ticket</button>
                     </div>
                 </form>
             </div>

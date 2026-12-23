@@ -76,33 +76,19 @@
             <?php endif; ?>
         </div>
 
-            <div class="form-group">
-                <label class="form-label" for="cpCity">City <span class="req">*</span></label>
-                <select id="cpCity" name="city_id" class="form-control <?= isset($errors['city_id']) ? 'is-invalid' : '' ?>" data-city-select required>
-                    <option value="">Select city...</option>
-                    <?php $selectedCity = old('city_id', (string) ($profile['city_id'] ?? '')); ?>
-                    <?php foreach ($cities as $city): ?>
-                        <option value="<?= (int) $city['id'] ?>" <?= $selectedCity === (string) $city['id'] ? 'selected' : '' ?>>
-                            <?= e($city['name']) ?><?= !empty($city['state_name']) ? ', ' . e($city['state_name']) : '' ?>
-                        </option>
-                    <?php endforeach; ?>
-                </select>
-                <?= field_error($errors, 'city_id') ?>
-            </div>
-
-            <div class="form-group">
-                <label class="form-label" for="cpLocality">Locality / Area</label>
-                <select id="cpLocality" name="locality_id" class="form-control <?= isset($errors['locality_id']) ? 'is-invalid' : '' ?>" data-locality-select>
-                    <option value="">Select locality (optional)...</option>
-                    <?php $selectedLoc = old('locality_id', (string) ($profile['locality_id'] ?? '')); ?>
-                    <?php foreach ($localities as $loc): ?>
-                        <option value="<?= (int) $loc['id'] ?>" data-city-id="<?= (int) $loc['city_id'] ?>" <?= $selectedLoc === (string) $loc['id'] ? 'selected' : '' ?>>
-                            <?= e($loc['name']) ?>
-                        </option>
-                    <?php endforeach; ?>
-                </select>
-                <?= field_error($errors, 'locality_id') ?>
-            </div>
+            <?php
+            $locCountries = $countries ?? [];
+            $locStates = $states ?? [];
+            $locCities = $cities ?? [];
+            $locLocalities = $localities ?? [];
+            $locDefaultCountryId = $defaultCountryId ?? 0;
+            $selectedCountryId = old('country_id', (string) ($profile['country_id'] ?? ''));
+            $selectedStateId = old('state_id', (string) ($profile['state_id'] ?? ''));
+            $selectedCityId = old('city_id', (string) ($profile['city_id'] ?? ''));
+            $selectedLocalityId = old('locality_id', (string) ($profile['locality_id'] ?? ''));
+            $locIdPrefix = 'cpLoc';
+            require dirname(__DIR__) . '/partials/dependent_location_selects.php';
+            ?>
 
             <div class="form-group">
                 <label class="form-label" for="cpLanguages">Languages</label>

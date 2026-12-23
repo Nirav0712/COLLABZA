@@ -2,12 +2,17 @@
 (function () {
     'use strict';
 
-    // Theme Switcher (Light / Dark persistence)
+    // Theme Switcher (Icon-based Light / Dark persistence)
     var rootEl = document.documentElement;
+    var moonSvg = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+    var sunSvg = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>';
     var syncThemeButtons = function (theme) {
+        var isDark = theme === 'dark';
         document.querySelectorAll('[data-theme-toggle]').forEach(function (btn) {
-            btn.setAttribute('aria-pressed', theme === 'dark' ? 'true' : 'false');
-            btn.textContent = theme === 'dark' ? 'Light' : 'Dark';
+            btn.setAttribute('aria-pressed', isDark ? 'true' : 'false');
+            btn.setAttribute('aria-label', isDark ? 'Switch to light theme' : 'Switch to dark theme');
+            btn.setAttribute('title', isDark ? 'Switch to light mode' : 'Switch to dark mode');
+            btn.innerHTML = isDark ? sunSvg : moonSvg;
         });
     };
     var activeTheme = rootEl.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
@@ -69,11 +74,13 @@
         var applyFilters = function () {
             var queryEl = document.getElementById('filterQuery');
             var catEl = document.getElementById('filterCategory');
+            var stateEl = document.getElementById('filterState');
             var cityEl = document.getElementById('filterCity');
             var typeEl = document.getElementById('filterType');
 
             var q = queryEl ? queryEl.value.trim().toLowerCase() : '';
             var cat = catEl ? catEl.value.trim().toLowerCase() : '';
+            var state = stateEl ? stateEl.value.trim().toLowerCase() : '';
             var city = cityEl ? cityEl.value.trim().toLowerCase() : '';
             var type = typeEl ? typeEl.value.trim().toLowerCase() : '';
 
@@ -82,15 +89,17 @@
             cards.forEach(function (card) {
                 var text = (card.getAttribute('data-text') || '').toLowerCase();
                 var cardCat = (card.getAttribute('data-category') || '').toLowerCase();
+                var cardState = (card.getAttribute('data-state') || '').toLowerCase();
                 var cardCity = (card.getAttribute('data-city') || '').toLowerCase();
                 var cardType = (card.getAttribute('data-type') || '').toLowerCase();
 
                 var matchQ = !q || text.indexOf(q) !== -1;
                 var matchCat = !cat || cardCat.split(/\s+/).indexOf(cat) !== -1;
+                var matchState = !state || cardState.indexOf(state) !== -1;
                 var matchCity = !city || cardCity.indexOf(city) !== -1;
-                var matchType = !type || cardType === type;
+                var matchType = !type || cardType.split(/\s+/).indexOf(type) !== -1;
 
-                if (matchQ && matchCat && matchCity && matchType) {
+                if (matchQ && matchCat && matchState && matchCity && matchType) {
                     card.style.display = '';
                     visibleCount++;
                 } else {
@@ -127,8 +136,8 @@
         });
     });
 
-    // Dependent Select Filtering (City -> Locality, Category -> Subcategory)
-    var bindDependentSelect = function (parentAttr, childAttr, dataAttr) {
+    // Dependent Select Filtering (Country -> State -> City -> Locality, Category -> Subcategory)
+    var bindDependentSelect = function (parentAttr, childAttr, dataAttr, requireParent) {
         var parentEl = document.querySelector('[' + parentAttr + ']');
         var childEl = document.querySelector('[' + childAttr + ']');
         if (!parentEl || !childEl) {
@@ -149,7 +158,9 @@
             childEl.innerHTML = '';
 
             options.forEach(function (opt) {
-                if (opt.value === '' || !selectedParent || opt.parentVal === selectedParent) {
+                var allow = opt.value === ''
+                    || (requireParent ? (selectedParent !== '' && opt.parentVal === selectedParent) : (!selectedParent || opt.parentVal === selectedParent));
+                if (allow) {
                     var el = document.createElement('option');
                     el.value = opt.value;
                     el.textContent = opt.text;
@@ -162,14 +173,17 @@
                     childEl.appendChild(el);
                 }
             });
+            childEl.dispatchEvent(new Event('change'));
         };
 
         parentEl.addEventListener('change', sync);
         sync();
     };
 
-    bindDependentSelect('data-city-select', 'data-locality-select', 'data-city-id');
-    bindDependentSelect('data-category-select', 'data-subcategory-select', 'data-category-id');
+    bindDependentSelect('data-country-select', 'data-state-select', 'data-country-id', true);
+    bindDependentSelect('data-state-select', 'data-city-select', 'data-state-id', true);
+    bindDependentSelect('data-city-select', 'data-locality-select', 'data-city-id', false);
+    bindDependentSelect('data-category-select', 'data-subcategory-select', 'data-category-id', false);
 
     // Form Submit Loading State
     document.querySelectorAll('form[data-submit-loading]').forEach(function (form) {
@@ -757,4 +771,73 @@
     } else {
         initPhase11Widgets();
     }
+
+    // Contact Us Segmented Form Switcher (Preserves unsent field inputs across both panels)
+    var contactTabs = document.querySelectorAll('[data-contact-tab]');
+    if (contactTabs.length > 0) {
+        var switchContactTab = function (target) {
+            contactTabs.forEach(function (btn) {
+                var active = btn.getAttribute('data-contact-tab') === target;
+                btn.classList.toggle('is-active', active);
+                btn.setAttribute('aria-selected', active ? 'true' : 'false');
+            });
+            document.querySelectorAll('[data-contact-panel]').forEach(function (panel) {
+                var match = panel.getAttribute('data-contact-panel') === target;
+                panel.hidden = !match;
+                panel.classList.toggle('is-active', match);
+            });
+        };
+        contactTabs.forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                switchContactTab(btn.getAttribute('data-contact-tab'));
+            });
+        });
+        var initialTab = (window.location.hash === '#support-ticket' || window.location.search.indexOf('tab=support') !== -1) ? 'support' : null;
+        var activeBtn = document.querySelector('[data-contact-tab].is-active');
+        if (initialTab) {
+            switchContactTab(initialTab);
+        } else if (activeBtn) {
+            switchContactTab(activeBtn.getAttribute('data-contact-tab'));
+        }
+    }
+
+    // Native Web Share + Canonical Copy Fallback (Briefs & Public Profiles)
+    document.querySelectorAll('[data-share-url]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var shareUrl = btn.getAttribute('data-share-url') || window.location.href;
+            var shareTitle = btn.getAttribute('data-share-title') || document.title;
+            var statusEl = btn.nextElementSibling && btn.nextElementSibling.hasAttribute('data-share-status') ? btn.nextElementSibling : null;
+
+            var showCopied = function (msg) {
+                if (statusEl) {
+                    statusEl.textContent = msg;
+                    statusEl.style.display = 'inline';
+                    setTimeout(function () { statusEl.style.display = 'none'; }, 2800);
+                } else {
+                    var orig = btn.textContent;
+                    btn.textContent = msg;
+                    setTimeout(function () { btn.textContent = orig; }, 2200);
+                }
+            };
+
+            if (navigator.share) {
+                navigator.share({ title: shareTitle, url: shareUrl }).catch(function () {});
+                return;
+            }
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(shareUrl).then(function () {
+                    showCopied('Link copied');
+                }).catch(function () {
+                    showCopied(shareUrl);
+                });
+            } else {
+                var tmp = document.createElement('input');
+                tmp.value = shareUrl;
+                document.body.appendChild(tmp);
+                tmp.select();
+                try { document.execCommand('copy'); showCopied('Link copied'); } catch (e) {}
+                document.body.removeChild(tmp);
+            }
+        });
+    });
 })();

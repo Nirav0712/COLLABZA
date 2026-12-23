@@ -9,6 +9,7 @@ use App\Core\Sanitizer;
 use App\Core\Uploader;
 use PDO;
 use RuntimeException;
+use Throwable;
 
 /**
  * Manages Blog Categories, Posts, Featured Images, SEO Metadata, Safe HTML & Sitemap Entries.
@@ -464,6 +465,7 @@ final class BlogService
             ['loc' => $base . '/', 'lastmod' => null],
             ['loc' => $base . '/creators', 'lastmod' => null],
             ['loc' => $base . '/requirements', 'lastmod' => null],
+            ['loc' => $base . '/cities', 'lastmod' => null],
             ['loc' => $base . '/pricing', 'lastmod' => null],
             ['loc' => $base . '/how-it-works', 'lastmod' => null],
             ['loc' => $base . '/terms', 'lastmod' => null],
@@ -473,6 +475,23 @@ final class BlogService
             ['loc' => $base . '/contact', 'lastmod' => null],
             ['loc' => $base . '/support', 'lastmod' => null],
         ];
+        try {
+            $briefStmt = $this->pdo->query(
+                "SELECT r.`slug`, r.`updated_at`
+                 FROM `requirements` r
+                 INNER JOIN `users` u ON u.`id` = r.`brand_id` AND u.`status` = 'active'
+                 WHERE r.`status` IN ('open', 'in_progress') AND r.`slug` <> ''
+                 ORDER BY COALESCE(r.`published_at`, r.`created_at`) DESC
+                 LIMIT 500"
+            );
+            foreach ($briefStmt ? ($briefStmt->fetchAll() ?: []) : [] as $br) {
+                $entries[] = [
+                    'loc' => $base . '/briefs/' . rawurlencode((string) $br['slug']),
+                    'lastmod' => date('Y-m-d', strtotime((string) $br['updated_at']) ?: time()),
+                ];
+            }
+        } catch (Throwable) {
+        }
         if (!$this->tablesExist()) {
             return $entries;
         }

@@ -25,6 +25,7 @@ final class CmsService
         'requirements' => 'Brand Briefs / Requirements',
         'pricing' => 'Membership Plans',
         'how_it_works' => 'How It Works',
+        'contact' => 'Contact Us & Support Desk',
         'legal_terms' => 'Legal — Terms & Conditions',
         'legal_privacy' => 'Legal — Privacy Policy',
         'legal_cookies' => 'Legal — Cookie Policy',
@@ -196,6 +197,15 @@ final class CmsService
                     'display_order' => 2,
                 ],
             ],
+            'contact' => [
+                'hero' => [
+                    'label' => 'Contact Page Header',
+                    'title' => 'Get in Touch with COLLABZA',
+                    'subtitle' => 'Send a partnership or platform inquiry, or submit a support request linked to your registered account and city.',
+                    'extra' => ['badge' => 'Contact & Support'],
+                    'display_order' => 1,
+                ],
+            ],
             'legal_terms' => [
                 'document' => [
                     'label' => 'Terms & Conditions Document',
@@ -242,7 +252,7 @@ final class CmsService
                 'brand' => [
                     'label' => 'Footer Brand Summary & Attribution',
                     'title' => 'The COLLABZA',
-                    'subtitle' => 'Connecting brands with KYC-verified influencers, designers, photographers, videographers, and creative teams.',
+                    'subtitle' => 'COLLABZA connects brands with creators, influencers, models, designers and creative professionals to make meaningful collaborations easier.',
                     'extra' => [
                         'tdc_prefix' => 'Developed by',
                         'tdc_label' => 'TDC',

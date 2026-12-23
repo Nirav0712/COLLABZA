@@ -117,10 +117,12 @@ final class ProfileModel
                        p.`avatar_path`, p.`starting_price`, p.`currency`, p.`is_verified`,
                        p.`avg_rating`, p.`total_reviews`, p.`privacy_level`,
                        c.`name` AS `category_name`, c.`slug` AS `category_slug`,
+                       sc0.`slug` AS `subcategory_slug`,
                        ci.`name` AS `city_name`, st.`name` AS `state_name`, lo.`name` AS `locality_name`
                 FROM `profiles` p
                 JOIN `users` u ON p.`user_id` = u.`id`
                 LEFT JOIN `categories` c ON p.`category_id` = c.`id`
+                LEFT JOIN `subcategories` sc0 ON p.`subcategory_id` = sc0.`id`
                 LEFT JOIN `locations` ci ON p.`city_id` = ci.`id`
                 LEFT JOIN `locations` st ON p.`state_id` = st.`id`
                 LEFT JOIN `locations` lo ON p.`locality_id` = lo.`id`
@@ -164,15 +166,34 @@ final class ProfileModel
                 $params[':sub1'] = $filters['subcategory'];
             }
         }
+        if (!empty($filters['state_id'])) {
+            $sql .= " AND p.`state_id` = :state_id";
+            $params[':state_id'] = (int) $filters['state_id'];
+        }
         if (!empty($filters['city'])) {
-            $sql .= " AND (ci.`name` LIKE :city1 OR lo.`name` LIKE :city2)";
+            $sql .= " AND (ci.`name` LIKE :city1 OR lo.`name` LIKE :city2 OR st.`name` LIKE :city3)";
             $cityLike = '%' . $filters['city'] . '%';
             $params[':city1'] = $cityLike;
             $params[':city2'] = $cityLike;
+            $params[':city3'] = $cityLike;
         }
         if (!empty($filters['type'])) {
-            $sql .= " AND p.`account_type` = :type";
-            $params[':type'] = $filters['type'];
+            $typeVal = trim((string) $filters['type']);
+            $hasPs = $this->hasProfileSubcategoriesTable();
+            if ($typeVal === 'model') {
+                $subClause = $hasPs
+                    ? " OR EXISTS (SELECT 1 FROM `profile_subcategories` ps JOIN `subcategories` sc ON sc.`id` = ps.`subcategory_id` WHERE ps.`user_id` = p.`user_id` AND sc.`slug` IN ('fashion-models','commercial-models','print-models','ramp-runway-models','fitness-models'))"
+                    : "";
+                $sql .= " AND (p.`account_type` IN ('model') OR EXISTS (SELECT 1 FROM `subcategories` sc0 WHERE sc0.`id` = p.`subcategory_id` AND sc0.`slug` IN ('fashion-models','commercial-models','print-models','ramp-runway-models','fitness-models')){$subClause})";
+            } elseif ($typeVal === 'food_blogger') {
+                $subClause = $hasPs
+                    ? " OR EXISTS (SELECT 1 FROM `profile_subcategories` ps JOIN `subcategories` sc ON sc.`id` = ps.`subcategory_id` WHERE ps.`user_id` = p.`user_id` AND sc.`slug` = 'food-bloggers')"
+                    : "";
+                $sql .= " AND (p.`account_type` = 'food_blogger' OR EXISTS (SELECT 1 FROM `subcategories` sc0 WHERE sc0.`id` = p.`subcategory_id` AND sc0.`slug` = 'food-bloggers'){$subClause})";
+            } else {
+                $sql .= " AND p.`account_type` = :type";
+                $params[':type'] = $typeVal;
+            }
         }
 
         $sql .= " ORDER BY p.`is_verified` DESC, p.`is_featured` DESC, p.`created_at` DESC LIMIT " . max(1, min(100, $limit));
@@ -184,10 +205,29 @@ final class ProfileModel
             $userIds = array_map(static fn (array $r): int => (int) $r['user_id'], $rows);
             $extraMap = $this->batchAdditionalCategories($userIds);
             $subCountMap = $this->batchSubcategoryCounts($userIds);
+            $subSlugMap = [];
+            if ($this->hasProfileSubcategoriesTable()) {
+                $placeholders = implode(',', array_fill(0, count($userIds), '?'));
+                $sStmt = $this->pdo->prepare(
+                    "SELECT ps.`user_id`, sc.`slug`
+                     FROM `profile_subcategories` ps
+                     JOIN `subcategories` sc ON sc.`id` = ps.`subcategory_id` AND sc.`is_active` = 1
+                     WHERE ps.`user_id` IN ({$placeholders})"
+                );
+                $sStmt->execute($userIds);
+                foreach ($sStmt->fetchAll() ?: [] as $sr) {
+                    $subSlugMap[(int) $sr['user_id']][] = (string) $sr['slug'];
+                }
+            }
             foreach ($rows as &$row) {
                 $uid = (int) $row['user_id'];
                 $row['extra_categories'] = $extraMap[$uid] ?? [];
                 $row['selected_subcategories_count'] = $subCountMap[$uid] ?? 0;
+                $slugs = $subSlugMap[$uid] ?? [];
+                if (!empty($row['subcategory_slug']) && !in_array((string) $row['subcategory_slug'], $slugs, true)) {
+                    $slugs[] = (string) $row['subcategory_slug'];
+                }
+                $row['subcategory_slugs'] = $slugs;
             }
             unset($row);
         }
@@ -508,7 +548,7 @@ final class ProfileModel
      */
     public function updateCreatorProfile(int $userId, array $existing, array $input): void
     {
-        $allowedCreatorTypes = ['influencer', 'designer', 'photographer', 'videographer', 'production_team', 'agency', 'other'];
+        $allowedCreatorTypes = array_keys(TaxonomyModel::creatorTypes());
         $accountType = isset($input['account_type']) && in_array((string) $input['account_type'], $allowedCreatorTypes, true)
             ? (string) $input['account_type']
             : (string) ($existing['account_type'] ?? 'influencer');
